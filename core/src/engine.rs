@@ -313,7 +313,7 @@ impl TaskEngine {
                                 err.message,
                                 offline_reply(&instruction)
                             );
-                            let _ = self.security.audit(
+                            self.security.audit(
                                 "agent",
                                 "plan.failed",
                                 Some("ai_provider"),

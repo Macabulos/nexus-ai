@@ -74,8 +74,6 @@ For free-form requests, open **Settings → AI engine**, pick a preset (for exam
 LM Studio on your own machine, or OpenAI/Groq with a key), save, and use **Test connection**.
 The task engine, safety gates and tools are identical in both modes.
 
-More detail: [User guide](documentation/USER_GUIDE.md).
-
 ## Install
 
 Build produces an NSIS installer (current-user install, no admin rights needed):
@@ -86,7 +84,7 @@ target/release/bundle/nsis/NEXUS AI_0.1.0_x64-setup.exe
 
 The installer is not code-signed, so Windows SmartScreen may ask you to confirm. It installs
 `nexus.exe`, shortcuts and an uninstaller, and carries the WebView2 bootstrapper so the app works
-on machines without WebView2. See [Installer](documentation/INSTALLER.md).
+on machines without WebView2.
 
 ## Build from source
 
@@ -113,8 +111,6 @@ npm --prefix desktop run build
 # -> target/release/bundle/nsis/NEXUS AI_0.1.0_x64-setup.exe
 ```
 
-Full instructions, determinism notes and troubleshooting: [Development](documentation/DEVELOPMENT.md).
-
 ## Testing
 
 ```bash
@@ -125,7 +121,6 @@ node scripts/e2e-ui.mjs                      # 48 checks driving the real deskto
 The live tests and the E2E script use the actual Windows desktop: they capture screenshots, run
 OCR, open and close Notepad, create and delete files in a throw-away workspace, drive the NEXUS
 browser against a local website and answer the real approval dialogs. Details, inventory and
-observed results: [Testing](documentation/TESTING.md).
 
 ## Architecture at a glance
 
@@ -169,10 +164,6 @@ included in exports. See [Security](documentation/SECURITY.md).
 
 - [Architecture](documentation/ARCHITECTURE.md)
 - [Security](documentation/SECURITY.md)
-- [User guide](documentation/USER_GUIDE.md)
-- [Development](documentation/DEVELOPMENT.md)
-- [Testing](documentation/TESTING.md)
-- [Installer](documentation/INSTALLER.md)
 - [Changelog](CHANGELOG.md)
 
 ## License
