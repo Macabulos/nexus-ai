@@ -1,0 +1,27 @@
+[package]
+name = "nexus-vision"
+version.workspace = true
+edition.workspace = true
+description = "NEXUS computer vision: UI Automation, OCR, screen diff, coordinates"
+
+[dependencies]
+nexus-core.workspace = true
+nexus-computer.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+windows = { version = "0.62.2", features = [
+    "Win32_Foundation",
+    "Win32_System_Com",
+    "Win32_System_Variant",
+    "Win32_System_Ole",
+    "Win32_UI_Accessibility",
+    "Win32_UI_WindowsAndMessaging",
+    "Media_Ocr",
+    "Graphics_Imaging",
+    "Storage_Streams",
+    "Foundation",
+    "Foundation_Collections",
+    "Globalization",
+] }

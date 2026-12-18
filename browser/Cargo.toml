@@ -1,0 +1,18 @@
+[package]
+name = "nexus-browser"
+version.workspace = true
+edition.workspace = true
+description = "NEXUS browser automation over the Chrome DevTools Protocol"
+
+[dependencies]
+nexus-core.workspace = true
+nexus-windows.workspace = true
+reqwest.workspace = true
+tokio.workspace = true
+tokio-tungstenite = "0.24"
+futures-util.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+base64.workspace = true
+url.workspace = true

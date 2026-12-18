@@ -1,0 +1,15 @@
+[package]
+name = "nexus-ai"
+version.workspace = true
+edition.workspace = true
+description = "NEXUS AI provider layer: OpenAI-compatible remote and local providers"
+
+[dependencies]
+nexus-core.workspace = true
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+async-trait.workspace = true
+url.workspace = true
+chrono.workspace = true

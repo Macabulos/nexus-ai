@@ -1,0 +1,10 @@
+/target
+**/node_modules
+/frontend/dist
+/desktop/gen
+*.log
+.DS_Store
+Thumbs.db
+/scripts/node_modules
+/tests/ui_automation/node_modules
+/tests/ui_automation/artifacts

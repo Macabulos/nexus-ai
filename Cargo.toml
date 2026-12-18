@@ -1,0 +1,62 @@
+[workspace]
+resolver = "2"
+members = [
+    "database",
+    "security",
+    "memory",
+    "core",
+    "ai",
+    "computer",
+    "windows",
+    "vision",
+    "browser",
+    "voice",
+    "automation",
+    "desktop",
+    "tests",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+authors = ["NEXUS Project"]
+repository = "https://example.invalid/nexus"
+
+[workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+tokio = { version = "1", features = ["full"] }
+tokio-util = "0.7"
+async-trait = "0.1"
+chrono = { version = "0.4", features = ["serde"] }
+uuid = { version = "1", features = ["v4", "serde"] }
+regex = "1"
+base64 = "0.22"
+png = "0.17"
+dirs = "6"
+dunce = "1"
+url = "2"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "multipart"] }
+futures-util = "0.3"
+tracing = "0.1"
+
+nexus-database = { path = "database" }
+nexus-security = { path = "security" }
+nexus-memory = { path = "memory" }
+nexus-core = { path = "core" }
+nexus-ai = { path = "ai" }
+nexus-computer = { path = "computer" }
+nexus-windows = { path = "windows" }
+nexus-vision = { path = "vision" }
+nexus-browser = { path = "browser" }
+nexus-voice = { path = "voice" }
+nexus-automation = { path = "automation" }
+
+[profile.release]
+opt-level = "s"
+lto = "thin"
+codegen-units = 4
+strip = true
+panic = "abort"

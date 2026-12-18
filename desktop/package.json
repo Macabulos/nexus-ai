@@ -1,0 +1,14 @@
+{
+  "name": "nexus-desktop",
+  "private": true,
+  "version": "0.1.0",
+  "description": "NEXUS AI desktop shell: Tauri build tooling (npm --prefix desktop run build)",
+  "scripts": {
+    "tauri": "tauri",
+    "build": "tauri build",
+    "build:debug": "tauri build --debug"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.0.0"
+  }
+}

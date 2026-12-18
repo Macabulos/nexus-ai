@@ -1,0 +1,19 @@
+[package]
+name = "nexus-windows"
+version.workspace = true
+edition.workspace = true
+description = "NEXUS Windows integration: app launcher, processes, files, notifications, system info"
+
+[dependencies]
+serde.workspace = true
+thiserror.workspace = true
+chrono.workspace = true
+base64.workspace = true
+winreg = "0.55"
+windows = { version = "0.62.2", features = [
+    "Win32_Foundation",
+    "Win32_System_SystemInformation",
+    "Win32_System_Threading",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_UI_WindowsAndMessaging",
+] }

@@ -1,0 +1,60 @@
+//! Process listing and launching through the Win32 tool-help API.
+
+use crate::WinResult;
+use serde::{Deserialize, Serialize};
+use std::mem::size_of;
+use std::path::Path;
+use windows::Win32::Foundation::CloseHandle;
+use windows::Win32::System::Diagnostics::ToolHelp::{
+    CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS,
+};
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ProcessInfo {
+    pub pid: u32,
+    pub parent_pid: u32,
+    pub name: String,
+}
+
+fn wide_to_string(buf: &[u16]) -> String {
+    let end = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
+    String::from_utf16_lossy(&buf[..end])
+}
+
+/// List running processes (name, pid, parent pid).
+pub fn list_processes() -> WinResult<Vec<ProcessInfo>> {
+    let mut out = Vec::new();
+    let snapshot = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0)? };
+    let mut entry = PROCESSENTRY32W {
+        dwSize: size_of::<PROCESSENTRY32W>() as u32,
+        ..Default::default()
+    };
+    let mut more = unsafe { Process32FirstW(snapshot, &mut entry) }.is_ok();
+    while more {
+        out.push(ProcessInfo {
+            pid: entry.th32ProcessID,
+            parent_pid: entry.th32ParentProcessID,
+            name: wide_to_string(&entry.szExeFile),
+        });
+        more = unsafe { Process32NextW(snapshot, &mut entry) }.is_ok();
+    }
+    let _ = unsafe { CloseHandle(snapshot) };
+    Ok(out)
+}
+
+/// True when a process with this image name (for example "notepad.exe") is running.
+pub fn process_running(exe_name: &str) -> bool {
+    let wanted = exe_name.to_lowercase();
+    list_processes()
+        .map(|list| list.iter().any(|p| p.name.to_lowercase() == wanted))
+        .unwrap_or(false)
+}
+
+/// Start a program with an argument list. Arguments are passed directly to
+/// `CreateProcess` (never through a shell).
+pub fn launch_process(exe: &Path, args: &[String]) -> WinResult<u32> {
+    let mut command = std::process::Command::new(exe);
+    command.args(args).stdin(std::process::Stdio::null());
+    let child = command.spawn()?;
+    Ok(child.id())
+}

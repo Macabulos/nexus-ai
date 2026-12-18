@@ -1,0 +1,12 @@
+[package]
+name = "nexus-voice"
+version.workspace = true
+edition.workspace = true
+description = "NEXUS voice: Windows speech synthesis and offline speech recognition"
+
+[dependencies]
+nexus-core.workspace = true
+tokio.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+base64.workspace = true

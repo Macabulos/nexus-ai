@@ -1,0 +1,21 @@
+[package]
+name = "nexus-core"
+version.workspace = true
+edition.workspace = true
+description = "NEXUS core: shared types, task planning, task engine, approval and reporting"
+
+[dependencies]
+nexus-database.workspace = true
+nexus-security.workspace = true
+nexus-memory.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+async-trait.workspace = true
+chrono.workspace = true
+uuid.workspace = true
+regex.workspace = true
+png.workspace = true
+base64.workspace = true

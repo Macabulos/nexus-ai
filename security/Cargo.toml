@@ -1,0 +1,15 @@
+[package]
+name = "nexus-security"
+version.workspace = true
+edition.workspace = true
+description = "NEXUS permissions, allowlists, path and command validation, audit log"
+
+[dependencies]
+nexus-database.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+chrono.workspace = true
+dirs.workspace = true
+dunce.workspace = true
+url.workspace = true

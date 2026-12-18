@@ -1,0 +1,75 @@
+# Changelog
+
+All notable changes to NEXUS are recorded here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses semantic versioning.
+
+## [0.1.0] — 2026-12-18
+
+First complete release of NEXUS AI ("Your Personal AI Computer Assistant") for Windows.
+
+### Added
+
+- **Task engine (`nexus-core`)**: plan → permission gate → execute → verify → report pipeline with
+  per-step timeouts, retries for retryable failures, bounded recovery plans, cancellation, and a
+  report that distinguishes verified, unconfirmed and failed steps. Never reports success for a
+  step the tool could not confirm.
+- **Offline planner**: built-in command planner for direct commands (screens, windows, apps, files,
+  clipboard, browser navigation and page reading, web search, remembering preferences, waiting,
+  system information, key presses, typing, clicking, scrolling, opening folders/URLs, notifications)
+  with multi-clause splitting ("open notepad, type hello, then close notepad"). Small talk and
+  unclear requests get a safe explanation and suggestion, never a guess.
+- **Provider-independent AI (`nexus-ai`)**: OpenAI-compatible chat client with JSON tool-call
+  parsing and a plain-text fallback; presets for Offline planner, LM Studio, Ollama, llama.cpp,
+  OpenAI, OpenRouter, Groq and custom endpoints; connection test with readable error messages;
+  keys masked and never exported.
+- **Computer control (`nexus-computer`, `nexus-windows`)**: SendInput keyboard/mouse control,
+  Unicode typing, key combos (Windows key blocked), foreground unlocking, virtual-screen aware
+  pointer positioning, screen capture, clipboard read/write, window enumeration/focus/actions,
+  app resolution and allowlisted launch, file helpers, tray notifications.
+- **Vision (`nexus-vision`)**: UI Automation element search, click and text setting; focused
+  field value; screen-diff change detection; Windows OCR on real screenshots (runs without
+  blocking the async runtime).
+- **Browser automation (`nexus-browser`)**: launches Chrome or Edge with a separate NEXUS profile
+  over the DevTools protocol; open, read text, links, click by text/selector, type with
+  verification, press keys, wait, screenshot, status, close; offline DuckDuckGo Lite search; live
+  test against a local HTTP server.
+- **Files**: list, search, read, write with read-back checks, create folders, delete paths —
+  confined to user folders and the NEXUS workspace, with symlink-aware path validation.
+- **Voice (`nexus-voice`)**: spoken replies (interruptible) and push-to-talk recognition through
+  Windows `System.Speech` via hidden PowerShell helpers — fully offline.
+- **Automation registry (`nexus-automation`)**: 39 tools, each declaring permission, optional
+  confirmation, argument validation and, where possible, independent verification.
+- **Security (`nexus-security`)**: 12 permissions with Ask/Allow/Deny modes, built-in app allowlist
+  (15 apps, extensible), optional browser domain allowlist, URL and command validation, emergency
+  stop flag, audit log for approvals, tool calls, task outcomes, permission and allowlist changes.
+- **Memory and storage (`nexus-memory`, `nexus-database`)**: SQLite (WAL) schema for settings,
+  conversations, messages, preferences, task runs/steps, permissions, allowlists and audit log;
+  context bundles for the model; JSON export; selective wipe.
+- **Desktop app (`nexus-desktop`, `nexus.exe`)**: Tauri v2 shell with 45 commands, a typed event
+  stream to the UI, frameless custom window, UI approval handler with "Always allow", global
+  emergency-stop hotkey Ctrl+Alt+Shift+X, graceful exit that closes the NEXUS browser.
+- **User interface (`frontend/`)**: React 18 + TypeScript + Vite; boot screen; title bar; rail
+  navigation (Chat, History, Memory, Security, Settings); chat with history and suggestions; live
+  activity panel with per-step status, verification badges, arguments and screenshot previews;
+  approval modal; history explorer with filters and step details; memory manager with export and
+  wipes; security centre with permission modes, app/domain allowlists and audit table; settings
+  for AI engine, voice and browser; toasts; emergency banner with Resume; keyboard and focus
+  states.
+- **Branding and packaging**: original hexagon-N logo and generated icon set (PNG, ICO),
+  installer header and sidebar artwork, NSIS installer (current user, WebView2 bootstrapper).
+- **Tests**: 104 Rust unit and live integration tests, 48-check end-to-end UI script that drives
+  the real desktop through WebView2 DevTools, and a CDP snapshot helper.
+- **Documentation**: README, architecture, security, user guide, development, testing, installer
+  documents and this changelog.
+
+### Known limitations
+
+- The NSIS installer is not code-signed (no certificate in this environment); SmartScreen may warn.
+- The browser tools launch a visible browser window; the automated live suites use headless or
+  the shared E2E browser session.
+- Only the OpenAI-compatible chat protocol is implemented; providers with other protocols need an
+  OpenAI-compatible gateway.
+- Speech recognition depends on a dictation grammar installed for the Windows display/speech
+  language; the UI reports when none is available.
+- Remote AI providers were exercised with unit tests and a reachable local HTTP stub plus a
+  live dead-endpoint failure check; no paid provider key was available for a live cloud call.

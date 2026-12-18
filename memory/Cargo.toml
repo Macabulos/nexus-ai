@@ -1,0 +1,11 @@
+[package]
+name = "nexus-memory"
+version.workspace = true
+edition.workspace = true
+description = "NEXUS memory: conversations, preferences, task history, export and wipe"
+
+[dependencies]
+nexus-database.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+chrono.workspace = true
