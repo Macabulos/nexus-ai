@@ -77,7 +77,8 @@ impl VoiceService {
             state: "listening".to_string(),
         });
         let this = self.clone();
-        tokio::task::spawn_blocking(move || {
+        // Plain thread: Tauri sync commands run outside a Tokio runtime, so spawn_blocking would panic (and abort).
+        std::thread::spawn(move || {
             let cancel = this.cancel_listen.clone();
             let result = stt::recognize_once(Duration::from_secs(timeout_secs.clamp(3, 30)), Some(&cancel));
             this.listening.store(false, Ordering::SeqCst);

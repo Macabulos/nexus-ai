@@ -120,7 +120,14 @@ node scripts/e2e-ui.mjs                      # 48 checks driving the real deskto
 
 The live tests and the E2E script use the actual Windows desktop: they capture screenshots, run
 OCR, open and close Notepad, create and delete files in a throw-away workspace, drive the NEXUS
-browser against a local website and answer the real approval dialogs. Details, inventory and
+browser against a local website and answer the real approval dialogs. Close any running NEXUS
+before `scripts/e2e-ui.mjs`, and do not touch the mouse or keyboard while it runs.
+
+## Not yet implemented
+
+- Downloading files from the web through the browser tools (the browser can open, read, click and
+  type, but has no download tool yet).
+- Dedicated performance benchmarks (correctness is covered by the unit, live and E2E suites).
 
 ## Architecture at a glance
 
