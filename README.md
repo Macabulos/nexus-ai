@@ -10,6 +10,12 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/itsupportgoc-alt/nexus/releases/latest/download/NEXUS-AI_0.1.0_amd64.AppImage"><strong>⬇ Download for Linux (AppImage)</strong></a>
+  &nbsp;·&nbsp;
+  <a href="https://github.com/itsupportgoc-alt/nexus/releases/latest/download/NEXUS-AI_0.1.0_amd64.deb"><strong>Linux .deb (Ubuntu / Debian)</strong></a>
+</p>
+
+<p align="center">
   <img src="documentation/screenshots/chat-task.png" width="860" alt="NEXUS AI user interface" />
 </p>
 
@@ -85,6 +91,29 @@ target/release/bundle/nsis/NEXUS AI_0.1.0_x64-setup.exe
 The installer is not code-signed, so Windows SmartScreen may ask you to confirm. It installs
 `nexus.exe`, shortcuts and an uninstaller, and carries the WebView2 bootstrapper so the app works
 on machines without WebView2.
+
+## Linux
+
+NEXUS also runs on Linux (x86-64), built by GitHub Actions (`.github/workflows/linux.yml`).
+
+```bash
+# AppImage: no install needed
+chmod +x NEXUS-AI_0.1.0_amd64.AppImage && ./NEXUS-AI_0.1.0_amd64.AppImage
+
+# Ubuntu / Debian package
+sudo apt install ./NEXUS-AI_0.1.0_amd64.deb
+```
+
+What works on Linux: the chat interface, task planner and engine, memory, security and permissions,
+AI providers (offline planner or any OpenAI-compatible model), file tools, browser automation
+(needs Chrome, Chromium, Brave or Edge installed), launching apps from the allowlist, process list,
+system info, and notifications (`notify-send`) / opening folders (`xdg-open`).
+
+Not available on Linux yet (the tools say so instead of failing silently): mouse and keyboard
+control, screen capture and OCR, window management, UI Automation, the clipboard tools, voice
+input and output, and the global emergency hotkey (the STOP button still works). The Linux build was
+compiled and unit-tested on Ubuntu in CI, but the app window itself has not been run on a real
+Linux desktop by the author.
 
 ## Build from source
 
