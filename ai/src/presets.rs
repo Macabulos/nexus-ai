@@ -1,5 +1,6 @@
 //! Provider presets and the function that turns saved settings into a provider.
 
+use crate::anthropic::AnthropicProvider;
 use crate::openai::OpenAiCompatProvider;
 use nexus_core::{AiProvider, NexusError, Result};
 use serde::{Deserialize, Serialize};
@@ -56,6 +57,15 @@ pub fn presets() -> &'static [Preset] {
             local: true,
         },
         Preset {
+            id: "anthropic",
+            label: "Claude (Anthropic)",
+            description: "Remote Claude API (native Messages protocol). Your prompts and tool results are sent to Anthropic.",
+            base_url: "https://api.anthropic.com/v1",
+            default_model: "claude-sonnet-5-5",
+            needs_key: true,
+            local: false,
+        },
+        Preset {
             id: "openai",
             label: "OpenAI",
             description: "Remote OpenAI API. Your prompts and tool results are sent to OpenAI.",
@@ -79,6 +89,51 @@ pub fn presets() -> &'static [Preset] {
             description: "Remote Groq API. Fast hosted models. Your prompts are sent to Groq.",
             base_url: "https://api.groq.com/openai/v1",
             default_model: "llama-3.3-70b-versatile",
+            needs_key: true,
+            local: false,
+        },
+        Preset {
+            id: "gemini",
+            label: "Google Gemini",
+            description: "Remote Gemini API through its OpenAI-compatible endpoint. Your prompts are sent to Google.",
+            base_url: "https://generativelanguage.googleapis.com/v1beta/openai",
+            default_model: "gemini-2.5-flash",
+            needs_key: true,
+            local: false,
+        },
+        Preset {
+            id: "mistral",
+            label: "Mistral",
+            description: "Remote Mistral API. Your prompts are sent to Mistral.",
+            base_url: "https://api.mistral.ai/v1",
+            default_model: "mistral-small-latest",
+            needs_key: true,
+            local: false,
+        },
+        Preset {
+            id: "deepseek",
+            label: "DeepSeek",
+            description: "Remote DeepSeek API. Your prompts are sent to DeepSeek.",
+            base_url: "https://api.deepseek.com/v1",
+            default_model: "deepseek-chat",
+            needs_key: true,
+            local: false,
+        },
+        Preset {
+            id: "xai",
+            label: "xAI (Grok)",
+            description: "Remote xAI API. Enter the model name from your xAI account. Your prompts are sent to xAI.",
+            base_url: "https://api.x.ai/v1",
+            default_model: "",
+            needs_key: true,
+            local: false,
+        },
+        Preset {
+            id: "together",
+            label: "Together AI",
+            description: "Remote Together AI API with many open models. Enter a model name. Your prompts are sent to Together.",
+            base_url: "https://api.together.xyz/v1",
+            default_model: "",
             needs_key: true,
             local: false,
         },
@@ -176,6 +231,11 @@ pub fn build_provider(settings: &ProviderSettings) -> Result<Option<Arc<dyn AiPr
         .unwrap_or(false);
     if p.needs_key && !has_key {
         return Err(NexusError::ai(format!("{} needs an API key.", p.label)));
+    }
+    if resolved.preset == "anthropic" {
+        let key = resolved.api_key.as_deref().unwrap_or_default();
+        let provider = AnthropicProvider::new(&resolved.base_url, key, &resolved.model, resolved.timeout_secs)?;
+        return Ok(Some(Arc::new(provider)));
     }
     let provider = OpenAiCompatProvider::new(
         &resolved.base_url,

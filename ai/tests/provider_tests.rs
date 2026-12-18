@@ -309,3 +309,59 @@ fn mask_key_hides_the_secret() {
     assert!(masked.ends_with("cdef"));
     assert!(!masked.contains("567890"));
 }
+
+#[tokio::test]
+async fn claude_preset_uses_native_messages_api_with_key_and_version_headers() {
+    let reply = json!({
+        "model": "claude-sonnet-5-5",
+        "stop_reason": "tool_use",
+        "content": [
+            {"type": "text", "text": "On it."},
+            {"type": "tool_use", "id": "toolu_9", "name": "click", "input": {"x": 5}}
+        ]
+    })
+    .to_string();
+    let (base, server) = one_shot_server(200, reply).await;
+    // The real preset is used; only the URL is redirected to the local stub.
+    let settings = ProviderSettings {
+        preset: "anthropic".to_string(),
+        base_url: base,
+        api_key: Some("sk-ant-test".to_string()),
+        ..ProviderSettings::default()
+    };
+    let provider = build_provider(&settings).unwrap().expect("a provider");
+    assert!(!provider.is_local());
+    let resp = provider
+        .complete(CompletionRequest {
+            messages: vec![ChatMessage::system("be brief"), ChatMessage::user("click it")],
+            tools: vec![ToolSpec::new("click", "Click the mouse", json!({"type": "object"}))],
+            temperature: Some(0.0),
+            max_tokens: Some(64),
+        })
+        .await
+        .unwrap();
+    assert_eq!(resp.content.as_deref(), Some("On it."));
+    assert_eq!(resp.tool_calls.len(), 1);
+    assert_eq!(resp.tool_calls[0].name, "click");
+
+    let request = server.await.unwrap();
+    let lower = request.to_lowercase();
+    assert!(request.starts_with("POST /v1/messages HTTP/1.1"), "{request}");
+    assert!(lower.contains("x-api-key: sk-ant-test"));
+    assert!(lower.contains("anthropic-version: 2023-06-01"));
+    assert!(!lower.contains("authorization:"), "Claude must not get a bearer header");
+    let body: serde_json::Value = serde_json::from_str(request.split("\r\n\r\n").nth(1).unwrap()).unwrap();
+    assert_eq!(body["model"], "claude-sonnet-5-5");
+    assert_eq!(body["system"], "be brief");
+    assert_eq!(body["tools"][0]["name"], "click");
+}
+
+#[test]
+fn claude_and_other_online_presets_need_a_key() {
+    for id in ["anthropic", "gemini", "mistral", "deepseek", "xai", "together"] {
+        let p = nexus_ai::preset(id).unwrap_or_else(|| panic!("missing preset {id}"));
+        assert!(p.needs_key && !p.local, "{id}");
+    }
+    let no_key = ProviderSettings { preset: "anthropic".to_string(), ..ProviderSettings::default() };
+    assert!(build_provider(&no_key).is_err());
+}

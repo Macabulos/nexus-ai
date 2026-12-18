@@ -67,8 +67,9 @@ First complete release of NEXUS AI ("Your Personal AI Computer Assistant") for W
 - The NSIS installer is not code-signed (no certificate in this environment); SmartScreen may warn.
 - The browser tools launch a visible browser window; the automated live suites use headless or
   the shared E2E browser session.
-- Only the OpenAI-compatible chat protocol is implemented; providers with other protocols need an
-  OpenAI-compatible gateway.
+- Two chat protocols are implemented: the OpenAI-compatible one and Claude's native Messages API.
+  Other protocols need an OpenAI-compatible gateway. The Claude, Gemini, Mistral, DeepSeek, xAI and
+  Together presets were tested against a local stub server only, not against the live services.
 - Speech recognition depends on a dictation grammar installed for the Windows display/speech
   language; the UI reports when none is available.
 - Remote AI providers were exercised with unit tests and a reachable local HTTP stub plus a

@@ -24,7 +24,7 @@ plans the steps, uses the computer to carry them out, checks the result, and rep
 launch and focus apps, type, click, read the screen (UI Automation + Windows OCR), drive a
 dedicated Chrome/Edge browser, work with files, speak and listen with the built-in Windows speech
 engine, and remember what you approve. It runs entirely on your PC and works offline with a
-built-in command planner; you can attach any local or remote OpenAI-compatible model whenever you
+built-in command planner; you can attach a local model or an online one (Claude, Gemini, OpenAI and more) whenever you
 want free-form reasoning.
 
 Every sensitive step asks for your permission first. Everything is written to a local audit log,
@@ -41,7 +41,7 @@ and a red STOP button (plus the global hotkey **Ctrl+Alt+Shift+X**) halts the ag
 | **Screen understanding** | UI Automation tree search (buttons, edits, links by name/role/window) and Windows OCR on real screenshots. |
 | **Browser automation** | Opens sites in Chrome or Edge with a separate NEXUS profile, reads page text, lists links, clicks by text or CSS selector, types into fields, presses keys, waits for content, takes PNG screenshots, closes the browser it started. Search works offline with DuckDuckGo Lite. |
 | **Files** | List, search, read, write (with read-back verification), create folders, delete. All paths are confined to your Desktop, Documents, Downloads, Pictures/Videos/Music (read) and NEXUS workspace. Deletes always need a confirmation. |
-| **AI, provider-independent** | Offline command planner by default. Presets for LM Studio, Ollama, llama.cpp, OpenAI, OpenRouter, Groq and any custom OpenAI-compatible endpoint. Keys stay in your local database and are never shown again or exported. |
+| **AI, provider-independent** | Offline command planner by default. Online: Claude (native API), OpenAI, Google Gemini, Mistral, DeepSeek, xAI, Together, OpenRouter, Groq. Local: LM Studio, Ollama, llama.cpp. Plus any custom OpenAI-compatible endpoint. Keys stay in your local database and are never shown again or exported. |
 | **Voice** | Push-to-talk speech recognition and spoken replies through the Windows `System.Speech` engine — works offline with no extra install. Speech can be interrupted at any time. |
 | **Memory** | Local SQLite store for conversations, approved preferences, task history with per-step reports, permissions and audit log. Export to JSON, wipe conversations or everything, with typed confirmation. |
 | **Security** | 12 explicit permissions (Ask / Allow / Deny), app allowlist, optional browser domain allowlist, command and URL validation, path sandbox, confirmations for delete/close/remember, full audit trail, emergency stop and resume. |
