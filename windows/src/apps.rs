@@ -72,6 +72,7 @@ fn display_for(key: &str) -> String {
         .unwrap_or_else(|| key.to_string())
 }
 
+#[cfg(windows)]
 fn env_path(var: &str, fallback: &str) -> PathBuf {
     std::env::var_os(var)
         .map(PathBuf::from)
@@ -79,6 +80,7 @@ fn env_path(var: &str, fallback: &str) -> PathBuf {
 }
 
 /// Read the default value of a registry "App Paths" key, if present.
+#[cfg(windows)]
 fn app_paths_registry(exe_name: &str) -> Option<PathBuf> {
     use winreg::enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE};
     use winreg::RegKey;
@@ -101,6 +103,45 @@ fn app_paths_registry(exe_name: &str) -> Option<PathBuf> {
     None
 }
 
+/// Linux: program names to look for on `PATH` for each app key.
+#[cfg(not(windows))]
+fn linux_program_names(key: &str) -> Vec<String> {
+    let names: &[&str] = match key {
+        "chrome" => &["google-chrome", "google-chrome-stable", "chromium", "chromium-browser"],
+        "msedge" => &["microsoft-edge", "microsoft-edge-stable"],
+        "firefox" => &["firefox"],
+        "brave" => &["brave-browser", "brave"],
+        "notepad" => &["gnome-text-editor", "gedit", "kate", "mousepad", "xed"],
+        "calculator" => &["gnome-calculator", "kcalc", "galculator"],
+        "mspaint" => &["kolourpaint", "pinta"],
+        "explorer" => &["nautilus", "dolphin", "thunar", "nemo"],
+        "vscode" => &["code"],
+        "snippingtool" => &["gnome-screenshot", "flameshot", "spectacle"],
+        "settings" | "winword" | "excel" | "powerpnt" | "outlook" | "wordpad" => &[],
+        // Unknown name: look it up on PATH as typed (plain program names only).
+        other if !other.is_empty() && other.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | '+')) => {
+            return vec![other.to_string()]
+        }
+        _ => &[],
+    };
+    names.iter().map(|n| n.to_string()).collect()
+}
+
+/// First executable file called `name` on `PATH`.
+#[cfg(not(windows))]
+fn find_in_path(name: &str) -> Option<PathBuf> {
+    use std::os::unix::fs::PermissionsExt;
+    std::env::split_paths(&std::env::var_os("PATH")?)
+        .map(|dir| dir.join(name))
+        .find(|p| p.metadata().map(|m| m.is_file() && m.permissions().mode() & 0o111 != 0).unwrap_or(false))
+}
+
+#[cfg(not(windows))]
+fn candidate_paths(key: &str) -> Vec<PathBuf> {
+    linux_program_names(key).iter().filter_map(|n| find_in_path(n)).collect()
+}
+
+#[cfg(windows)]
 fn candidate_paths(key: &str) -> Vec<PathBuf> {
     let pf = env_path("ProgramFiles", r"C:\Program Files");
     let pf86 = env_path("ProgramFiles(x86)", r"C:\Program Files (x86)");
@@ -228,7 +269,10 @@ fn candidate_paths(key: &str) -> Vec<PathBuf> {
 fn resolve_known(key: &str) -> WinResult<Option<AppTarget>> {
     let display = display_for(key);
     if key == "settings" {
+        #[cfg(windows)]
         let exe = env_path("WINDIR", r"C:\Windows").join("explorer.exe");
+        #[cfg(not(windows))]
+        let exe = PathBuf::new(); // no "Settings" shortcut on Linux
         if exe.is_file() {
             return Ok(Some(AppTarget {
                 key: key.to_string(),
@@ -265,8 +309,16 @@ pub fn resolve_app(name: &str) -> WinResult<AppTarget> {
         if !path.is_file() {
             return Err(WinError::NotFound(format!("The program \"{raw}\" does not exist.")));
         }
+        #[cfg(windows)]
         if path.extension().and_then(|e| e.to_str()).map(|e| !e.eq_ignore_ascii_case("exe")).unwrap_or(true) {
             return Err(WinError::NotAllowed(format!("\"{raw}\" is not an .exe program.")));
+        }
+        #[cfg(not(windows))]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            if path.metadata().map(|m| m.permissions().mode() & 0o111 == 0).unwrap_or(true) {
+                return Err(WinError::NotAllowed(format!("\"{raw}\" is not an executable program.")));
+            }
         }
         let stem = path
             .file_stem()

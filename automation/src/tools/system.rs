@@ -78,7 +78,8 @@ impl Tool for LaunchAppTool {
         let display_lower = target.display_name.to_lowercase();
         let started = Instant::now();
         let mut found = None;
-        while started.elapsed() < Duration::from_secs(6) {
+        // Linux cannot list windows yet, so there is nothing to wait for there.
+        while cfg!(windows) && started.elapsed() < Duration::from_secs(6) {
             if let Some(win) = nexus_computer::list_windows().into_iter().find(|w| {
                 let proc_match = !exe_name.is_empty() && w.process_name.to_lowercase() == exe_name;
                 let title_match = w.title.to_lowercase().contains(&display_lower)
@@ -100,6 +101,11 @@ impl Tool for LaunchAppTool {
                 target.display_name, win.title
             ))
             .with_data(json!({"pid": pid, "app": target.key, "window": win.title})),
+            None if !cfg!(windows) => ToolOutcome::success(format!(
+                "Started {} (PID {pid}). Window checks are not available on Linux, so it is not verified.",
+                target.display_name
+            ))
+            .with_data(json!({"pid": pid, "app": target.key, "window": null})),
             None => ToolOutcome::success(format!(
                 "Started {} (PID {pid}), but no window appeared within 6 seconds.",
                 target.display_name

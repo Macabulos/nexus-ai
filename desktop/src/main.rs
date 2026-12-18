@@ -5,6 +5,7 @@
 
 mod approvals;
 mod commands;
+#[cfg(windows)]
 mod hotkey;
 mod state;
 
@@ -94,6 +95,8 @@ fn main() {
 
     let handle = app.handle().clone();
     state.spawn_event_forwarder(handle.clone());
+    // Linux has no global hotkey yet; the STOP button still works.
+    #[cfg(windows)]
     hotkey::spawn_emergency_hotkey(state.clone());
 
     app.run(move |app_handle, event| match event {

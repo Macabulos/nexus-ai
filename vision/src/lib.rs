@@ -4,12 +4,37 @@
 pub mod coords;
 pub mod diff;
 pub mod error;
+#[cfg(windows)]
 pub mod ocr;
+#[cfg(windows)]
+pub mod uia;
+// Linux: same functions, but they report that OCR and UI Automation are not available yet.
+#[cfg(not(windows))]
+#[path = "stub_ocr.rs"]
+pub mod ocr;
+#[cfg(not(windows))]
+#[path = "stub_uia.rs"]
 pub mod uia;
 
 pub use diff::{compare, DiffRect, FrameDiff};
 pub use error::{VResult, VisionError};
-pub use ocr::{OcrLine, OcrResult};
+
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct OcrLine {
+    pub text: String,
+    /// Bounding box in virtual-screen coordinates.
+    pub x: i32,
+    pub y: i32,
+    pub width: i32,
+    pub height: i32,
+}
+
+#[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
+pub struct OcrResult {
+    pub text: String,
+    pub lines: Vec<OcrLine>,
+}
+
 pub use uia::{find_elements, focused_element, focused_value, set_element_value};
 
 use nexus_core::ScreenImage;

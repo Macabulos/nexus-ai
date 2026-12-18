@@ -181,6 +181,7 @@ pub fn search_files(
 }
 
 /// Open a folder in File Explorer.
+#[cfg(windows)]
 pub fn open_folder(path: &Path) -> WinResult<()> {
     if !path.exists() {
         return Err(WinError::NotFound(format!("This folder does not exist: {}", path.display())));
@@ -196,6 +197,7 @@ pub fn open_folder(path: &Path) -> WinResult<()> {
 }
 
 /// Open a URL, file or folder with the default Windows handler.
+#[cfg(windows)]
 pub fn open_with_default(target: &str) -> WinResult<()> {
     let explorer = std::env::var_os("WINDIR")
         .map(PathBuf::from)
@@ -204,6 +206,33 @@ pub fn open_with_default(target: &str) -> WinResult<()> {
     std::process::Command::new(if explorer.is_file() { explorer } else { PathBuf::from("explorer.exe") })
         .arg(target)
         .spawn()?;
+    Ok(())
+}
+
+/// Open a folder in the default file manager.
+#[cfg(not(windows))]
+pub fn open_folder(path: &Path) -> WinResult<()> {
+    if !path.exists() {
+        return Err(WinError::NotFound(format!("This folder does not exist: {}", path.display())));
+    }
+    xdg_open(path.as_os_str())
+}
+
+/// Open a URL, file or folder with the default handler (`xdg-open`).
+#[cfg(not(windows))]
+pub fn open_with_default(target: &str) -> WinResult<()> {
+    xdg_open(std::ffi::OsStr::new(target))
+}
+
+#[cfg(not(windows))]
+fn xdg_open(target: &std::ffi::OsStr) -> WinResult<()> {
+    std::process::Command::new("xdg-open")
+        .arg(target)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .map_err(|e| WinError::Failed(format!("Could not run xdg-open: {e}")))?;
     Ok(())
 }
 

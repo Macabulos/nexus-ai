@@ -35,7 +35,7 @@ impl PathRoots {
     /// Build the roots for the current Windows user. `app_data` is the folder
     /// NEXUS owns (for example `%LOCALAPPDATA%\NEXUS AI`).
     pub fn for_current_user(app_data: &Path) -> Self {
-        let home = dirs::home_dir().unwrap_or_else(|| PathBuf::from("C:\\Users\\Public"));
+        let home = dirs::home_dir().unwrap_or_else(|| PathBuf::from(if cfg!(windows) { "C:\\Users\\Public" } else { "/tmp" }));
         Self {
             desktop: known_folder(&home, "Desktop"),
             documents: known_folder(&home, "Documents"),
@@ -138,6 +138,17 @@ fn canon(path: &Path) -> Option<PathBuf> {
 
 fn protected_roots(roots: &PathRoots) -> Vec<PathBuf> {
     let mut out = Vec::new();
+    // Linux system folders (they do not exist on Windows, so canonicalizing them is skipped there).
+    #[cfg(not(windows))]
+    for dir in [
+        "/etc", "/usr", "/bin", "/sbin", "/lib", "/lib32", "/lib64", "/boot", "/sys", "/proc", "/dev", "/var",
+        "/opt", "/root", "/run", "/snap", "/srv",
+    ] {
+        if let Some(c) = canon(Path::new(dir)) {
+            out.push(c);
+        }
+    }
+    #[cfg(windows)]
     for (var, fallback) in [
         ("WINDIR", "C:\\Windows"),
         ("ProgramFiles", "C:\\Program Files"),

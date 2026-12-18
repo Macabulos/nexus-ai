@@ -2,7 +2,6 @@
 
 use crate::error::{CResult, ComputerError};
 use crate::init;
-use serde::{Deserialize, Serialize};
 use std::ffi::c_void;
 use std::mem::size_of;
 use std::thread::sleep;
@@ -21,28 +20,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     SetForegroundWindow, ShowWindow, SW_MAXIMIZE, SW_MINIMIZE, SW_RESTORE, SW_SHOW, SW_SHOWMINIMIZED, WM_CLOSE,
 };
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct WindowInfo {
-    pub hwnd: isize,
-    pub title: String,
-    pub class_name: String,
-    pub process_id: u32,
-    pub process_name: String,
-    pub x: i32,
-    pub y: i32,
-    pub width: i32,
-    pub height: i32,
-    pub minimized: bool,
-    pub is_foreground: bool,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum WindowAction {
-    Minimize,
-    Maximize,
-    Restore,
-    Close,
-}
+pub use crate::types::{WindowAction, WindowInfo};
 
 fn process_name_for_pid(pid: u32) -> String {
     if pid == 0 {

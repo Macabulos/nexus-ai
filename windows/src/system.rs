@@ -2,10 +2,13 @@
 
 use crate::WinResult;
 use serde::{Deserialize, Serialize};
+#[cfg(windows)]
 use std::mem::size_of;
+#[cfg(windows)]
 use windows::Win32::System::SystemInformation::{
     GetTickCount64, GlobalMemoryStatusEx, MEMORYSTATUSEX,
 };
+#[cfg(windows)]
 use windows::Win32::UI::WindowsAndMessaging::{
     GetSystemMetrics, SM_CMONITORS, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN,
 };
@@ -35,6 +38,7 @@ pub struct SystemInfo {
     pub time_zone: String,
 }
 
+#[cfg(windows)]
 fn reg_string(path: &str, name: &str) -> Option<String> {
     use winreg::enums::HKEY_LOCAL_MACHINE;
     use winreg::RegKey;
@@ -42,6 +46,7 @@ fn reg_string(path: &str, name: &str) -> Option<String> {
     key.get_value::<String, _>(name).ok()
 }
 
+#[cfg(windows)]
 fn os_details() -> (String, String, String) {
     let path = r"SOFTWARE\Microsoft\Windows NT\CurrentVersion";
     let product = reg_string(path, "ProductName").unwrap_or_else(|| "Windows".to_string());
@@ -65,6 +70,7 @@ fn os_details() -> (String, String, String) {
 }
 
 /// Read system details for the system_info tool.
+#[cfg(windows)]
 pub fn system_info() -> WinResult<SystemInfo> {
     let (os_name, os_version, os_build) = os_details();
     let mut mem = MEMORYSTATUSEX {
@@ -101,7 +107,70 @@ pub fn system_info() -> WinResult<SystemInfo> {
     })
 }
 
-#[cfg(test)]
+/// Value of `key` in a `KEY=value` / `Key:   value kB` style file.
+#[cfg(not(windows))]
+fn file_value(path: &str, key: &str, sep: char) -> Option<String> {
+    std::fs::read_to_string(path).ok()?.lines().find_map(|line| {
+        let (k, v) = line.split_once(sep)?;
+        (k.trim() == key).then(|| v.trim().trim_matches('"').to_string())
+    })
+}
+
+#[cfg(not(windows))]
+fn meminfo_mb(key: &str) -> u64 {
+    file_value("/proc/meminfo", key, ':')
+        .and_then(|v| v.split_whitespace().next().and_then(|n| n.parse::<u64>().ok()))
+        .map(|kb| kb / 1024)
+        .unwrap_or(0)
+}
+
+/// Read system details for the system_info tool (Linux: /etc/os-release and /proc).
+/// The screen size is not read on Linux and is reported as 0x0.
+#[cfg(not(windows))]
+pub fn system_info() -> WinResult<SystemInfo> {
+    let now = chrono::Local::now();
+    let uptime_secs = std::fs::read_to_string("/proc/uptime")
+        .ok()
+        .and_then(|s| s.split_whitespace().next().and_then(|v| v.parse::<f64>().ok()))
+        .map(|v| v as u64)
+        .unwrap_or(0);
+    Ok(SystemInfo {
+        os_name: file_value("/etc/os-release", "NAME", '=').unwrap_or_else(|| "Linux".to_string()),
+        os_version: file_value("/etc/os-release", "VERSION_ID", '=').unwrap_or_else(|| "unknown".to_string()),
+        os_build: std::fs::read_to_string("/proc/sys/kernel/osrelease")
+            .map(|s| s.trim().to_string())
+            .unwrap_or_else(|_| "unknown".to_string()),
+        computer_name: std::fs::read_to_string("/etc/hostname")
+            .map(|s| s.trim().to_string())
+            .or_else(|_| std::env::var("HOSTNAME"))
+            .unwrap_or_else(|_| "unknown".to_string()),
+        user_name: std::env::var("USER").unwrap_or_else(|_| "unknown".to_string()),
+        cpu_count: std::thread::available_parallelism().map(|n| n.get()).unwrap_or(0),
+        total_memory_mb: meminfo_mb("MemTotal"),
+        free_memory_mb: meminfo_mb("MemAvailable"),
+        uptime_secs,
+        virtual_screen: ScreenRect { x: 0, y: 0, width: 0, height: 0 },
+        monitor_count: 0,
+        local_time: now.format("%Y-%m-%d %H:%M:%S").to_string(),
+        time_zone: now.format("%Z").to_string(),
+    })
+}
+
+#[cfg(all(test, not(windows)))]
+mod linux_tests {
+    use super::*;
+
+    #[test]
+    fn reads_real_system_info_on_linux() {
+        let info = system_info().unwrap();
+        assert!(!info.os_name.is_empty());
+        assert!(info.cpu_count >= 1);
+        assert!(info.total_memory_mb > 100);
+        assert!(!info.local_time.is_empty());
+    }
+}
+
+#[cfg(all(test, windows))]
 mod tests {
     use super::*;
 

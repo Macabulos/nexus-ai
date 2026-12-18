@@ -25,6 +25,7 @@ pub enum WinError {
     Failed(String),
     #[error("file error: {0}")]
     Io(#[from] std::io::Error),
+    #[cfg(windows)]
     #[error("Windows error: {0}")]
     Windows(#[from] windows::core::Error),
 }

@@ -482,7 +482,7 @@ pub fn add_app_allowlist(state: State<'_, Arc<AppState>>, app: String) -> Result
     }
     let (key, display, exe) = nexus_automation::resolve_allowlist_key(name).ok_or_else(|| {
         format!(
-            "NEXUS could not find an app named \"{}\". Use a known app (for example chrome, notepad, calculator, vscode) or the full path of an .exe file.",
+            "NEXUS could not find an app named \"{}\". Use a known app (for example chrome, notepad, calculator, vscode) or the full path of the program file.",
             nexus_core::truncate_chars(name, 60)
         )
     })?;

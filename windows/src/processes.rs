@@ -2,9 +2,12 @@
 
 use crate::WinResult;
 use serde::{Deserialize, Serialize};
-use std::mem::size_of;
 use std::path::Path;
+#[cfg(windows)]
+use std::mem::size_of;
+#[cfg(windows)]
 use windows::Win32::Foundation::CloseHandle;
+#[cfg(windows)]
 use windows::Win32::System::Diagnostics::ToolHelp::{
     CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS,
 };
@@ -16,12 +19,14 @@ pub struct ProcessInfo {
     pub name: String,
 }
 
+#[cfg(windows)]
 fn wide_to_string(buf: &[u16]) -> String {
     let end = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
     String::from_utf16_lossy(&buf[..end])
 }
 
 /// List running processes (name, pid, parent pid).
+#[cfg(windows)]
 pub fn list_processes() -> WinResult<Vec<ProcessInfo>> {
     let mut out = Vec::new();
     let snapshot = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0)? };
@@ -39,6 +44,27 @@ pub fn list_processes() -> WinResult<Vec<ProcessInfo>> {
         more = unsafe { Process32NextW(snapshot, &mut entry) }.is_ok();
     }
     let _ = unsafe { CloseHandle(snapshot) };
+    Ok(out)
+}
+
+/// List running processes from `/proc` (name, pid, parent pid).
+#[cfg(not(windows))]
+pub fn list_processes() -> WinResult<Vec<ProcessInfo>> {
+    let mut out = Vec::new();
+    for entry in std::fs::read_dir("/proc")?.flatten() {
+        let Some(pid) = entry.file_name().to_str().and_then(|n| n.parse::<u32>().ok()) else {
+            continue;
+        };
+        // /proc/<pid>/stat is "pid (comm) state ppid ..."; comm may contain spaces and parentheses.
+        let Ok(stat) = std::fs::read_to_string(entry.path().join("stat")) else {
+            continue;
+        };
+        let (Some(open), Some(close)) = (stat.find('('), stat.rfind(')')) else {
+            continue;
+        };
+        let parent_pid = stat[close + 1..].split_whitespace().nth(1).and_then(|v| v.parse().ok()).unwrap_or(0);
+        out.push(ProcessInfo { pid, parent_pid, name: stat[open + 1..close].to_string() });
+    }
     Ok(out)
 }
 

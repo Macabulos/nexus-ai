@@ -13,18 +13,7 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 };
 use windows::Win32::UI::WindowsAndMessaging::SetCursorPos;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum MouseButton {
-    Left,
-    Right,
-    Middle,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ScrollDirection {
-    Up,
-    Down,
-}
+pub use crate::types::{MouseButton, ScrollDirection};
 
 const VK_CONTROL: u16 = 0x11;
 const VK_SHIFT: u16 = 0x10;

@@ -6,6 +6,7 @@ pub enum ComputerError {
     NotFound(String),
     #[error("{0}")]
     NotAllowed(String),
+    #[cfg(windows)]
     #[error("Windows error: {0}")]
     Windows(#[from] windows::core::Error),
     #[error("io error: {0}")]

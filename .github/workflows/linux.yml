@@ -1,0 +1,64 @@
+name: Linux build
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Release tag to attach the Linux packages to (leave empty to only build)"
+        required: false
+        default: ""
+  push:
+    branches: [main]
+    paths-ignore: ["**/*.md", "documentation/**"]
+
+permissions:
+  contents: write
+
+jobs:
+  linux:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install system libraries (Tauri / WebKitGTK)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential curl wget file patchelf libssl-dev libxdo-dev \
+            libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Build the frontend
+        run: |
+          npm --prefix frontend ci
+          npm --prefix frontend run build
+
+      - name: Unit tests (everything except the Windows live suites)
+        run: cargo test --workspace --exclude nexus-desktop --exclude nexus-tests
+
+      - name: Build .deb and AppImage
+        run: |
+          npm --prefix desktop ci
+          npm --prefix desktop run build -- --bundles deb,appimage
+
+      - name: Name the packages
+        run: |
+          mkdir -p dist
+          cp target/release/bundle/deb/*.deb "dist/NEXUS-AI_0.1.0_amd64.deb"
+          cp target/release/bundle/appimage/*.AppImage "dist/NEXUS-AI_0.1.0_amd64.AppImage"
+          ls -la dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nexus-ai-linux
+          path: dist/*
+
+      - name: Attach to the release
+        if: ${{ github.event.inputs.release_tag != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ github.event.inputs.release_tag }}" dist/* --clobber

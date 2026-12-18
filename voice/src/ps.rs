@@ -3,9 +3,13 @@
 
 use crate::VoiceError;
 use base64::Engine as _;
+#[cfg(windows)]
 use std::os::windows::process::CommandExt;
-use std::process::{Child, Command, Stdio};
+use std::process::Child;
+#[cfg(windows)]
+use std::process::{Command, Stdio};
 
+#[cfg(windows)]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 /// Encode a PowerShell script as UTF-16LE base64 for `-EncodedCommand`.
@@ -19,6 +23,18 @@ pub fn encode_script(script: &str) -> String {
 
 /// Spawn a hidden PowerShell process that runs `script` and captures stdout.
 pub fn spawn_powershell(script: &str) -> Result<Child, VoiceError> {
+    // shortcut: voice uses the Windows speech engine through PowerShell; add espeak-ng / Vosk for Linux.
+    #[cfg(not(windows))]
+    {
+        let _ = script;
+        return Err(VoiceError::Unavailable("Voice is not available on Linux yet.".to_string()));
+    }
+    #[cfg(windows)]
+    spawn_powershell_windows(script)
+}
+
+#[cfg(windows)]
+fn spawn_powershell_windows(script: &str) -> Result<Child, VoiceError> {
     let encoded = encode_script(script);
     Command::new("powershell.exe")
         .args([

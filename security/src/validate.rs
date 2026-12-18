@@ -33,6 +33,14 @@ pub const BLOCKED_EXECUTABLES: &[&str] = &[
     "diskpart.exe",
 ];
 
+/// Linux programs that can run scripts or arbitrary code, or change the system. NEXUS never starts these.
+pub const BLOCKED_EXECUTABLES_LINUX: &[&str] = &[
+    "sh", "bash", "dash", "zsh", "fish", "ksh", "csh", "tcsh", "ash", "busybox", "sudo", "su", "doas", "pkexec",
+    "env", "xargs", "nohup", "perl", "ruby", "node", "nodejs", "php", "lua", "awk", "gawk", "nc", "ncat", "netcat",
+    "socat", "telnet", "ssh", "curl", "wget", "dd", "mkfs", "mount", "umount", "chmod", "chown", "rm", "kill",
+    "killall", "pkill", "shutdown", "reboot", "poweroff", "halt", "systemctl", "crontab", "at",
+];
+
 /// Normalize an allowlist key: lowercase, single spaces, safe characters.
 /// Returns an error when the key is empty or has unsafe characters.
 pub fn normalize_app_key(name: &str) -> Result<String, String> {
@@ -94,20 +102,34 @@ pub fn validate_process_launch(exe: &Path, args: &[String]) -> Result<(), String
     if !exe.exists() {
         return Err(format!("The program does not exist: {}", exe.display()));
     }
-    let ext = exe
-        .extension()
-        .and_then(|e| e.to_str())
-        .map(|e| e.to_lowercase())
-        .unwrap_or_default();
-    if ext != "exe" {
-        return Err(format!("Only .exe programs can be started (got .{ext})."));
+    #[cfg(windows)]
+    {
+        let ext = exe
+            .extension()
+            .and_then(|e| e.to_str())
+            .map(|e| e.to_lowercase())
+            .unwrap_or_default();
+        if ext != "exe" {
+            return Err(format!("Only .exe programs can be started (got .{ext})."));
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        if !exe.metadata().map(|m| m.is_file() && m.permissions().mode() & 0o111 != 0).unwrap_or(false) {
+            return Err(format!("Only executable program files can be started: {}", exe.display()));
+        }
     }
     let base = exe
         .file_name()
         .and_then(|n| n.to_str())
         .map(|n| n.to_lowercase())
         .unwrap_or_default();
-    if BLOCKED_EXECUTABLES.contains(&base.as_str()) {
+    // Linux names have no ".exe", and interpreters carry version suffixes (python3.12).
+    if BLOCKED_EXECUTABLES.contains(&base.as_str())
+        || BLOCKED_EXECUTABLES_LINUX.contains(&base.as_str())
+        || base.starts_with("python")
+    {
         return Err(format!("NEXUS does not start script hosts or system tools such as {base}."));
     }
     if args.len() > 32 {

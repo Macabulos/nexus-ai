@@ -9,21 +9,7 @@ use windows::Media::Ocr::OcrEngine;
 use windows::Storage::Streams::DataWriter;
 use windows::Win32::System::Com::{CoInitializeEx, COINIT_MULTITHREADED};
 
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
-pub struct OcrLine {
-    pub text: String,
-    /// Bounding box in virtual-screen coordinates.
-    pub x: i32,
-    pub y: i32,
-    pub width: i32,
-    pub height: i32,
-}
-
-#[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
-pub struct OcrResult {
-    pub text: String,
-    pub lines: Vec<OcrLine>,
-}
+pub use crate::{OcrLine, OcrResult};
 
 /// True when Windows OCR is ready (a language with OCR support is installed).
 pub fn available() -> bool {

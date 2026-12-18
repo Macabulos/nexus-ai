@@ -6,13 +6,18 @@
 //! script.
 
 use crate::{WinError, WinResult};
+#[cfg(windows)]
 use base64::Engine as _;
+#[cfg(windows)]
 use std::os::windows::process::CommandExt;
 use std::process::{Command, Stdio};
+#[cfg(windows)]
 use std::time::{Duration, Instant};
 
+#[cfg(windows)]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
+#[cfg(windows)]
 fn xml_escape(s: &str) -> String {
     s.chars()
         .map(|c| match c {
@@ -27,6 +32,7 @@ fn xml_escape(s: &str) -> String {
 }
 
 /// Show a system notification. Returns an error when the toast could not be shown.
+#[cfg(windows)]
 pub fn notify(title: &str, body: &str) -> WinResult<()> {
     let title = xml_escape(title.trim().chars().take(64).collect::<String>().as_str());
     let body = xml_escape(body.trim().chars().take(200).collect::<String>().as_str());
@@ -77,5 +83,25 @@ $appId = '{{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}}\\WindowsPowerShell\\v1.0\\pow
             }
             Err(e) => return Err(WinError::Failed(format!("Notification failed: {e}"))),
         }
+    }
+}
+
+/// Show a desktop notification through `notify-send` (arguments are passed directly, never via a shell).
+#[cfg(not(windows))]
+pub fn notify(title: &str, body: &str) -> WinResult<()> {
+    let title: String = title.trim().chars().take(64).collect();
+    let body: String = body.trim().chars().take(200).collect();
+    let status = Command::new("notify-send")
+        .arg("--app-name=NEXUS AI")
+        .arg("--")
+        .arg(&title)
+        .arg(&body)
+        .stdin(Stdio::null())
+        .status()
+        .map_err(|e| WinError::Failed(format!("Could not run notify-send (install libnotify-bin): {e}")))?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(WinError::Failed("The desktop did not show the notification.".to_string()))
     }
 }

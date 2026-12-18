@@ -76,9 +76,17 @@ pub struct AppPaths {
 }
 
 pub fn app_paths() -> AppPaths {
+    #[cfg(windows)]
     let base = std::env::var_os("LOCALAPPDATA")
         .map(PathBuf::from)
         .or_else(|| std::env::var_os("APPDATA").map(PathBuf::from))
+        .unwrap_or_else(std::env::temp_dir);
+    // Linux: $XDG_DATA_HOME, else ~/.local/share
+    #[cfg(not(windows))]
+    let base = std::env::var_os("XDG_DATA_HOME")
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local").join("share")))
         .unwrap_or_else(std::env::temp_dir);
     // NEXUS_DATA_DIR lets tests use a throw-away data folder.
     let data_dir = std::env::var_os("NEXUS_DATA_DIR")
