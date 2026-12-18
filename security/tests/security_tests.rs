@@ -188,7 +188,10 @@ fn file_policy_read_write_delete() {
     assert!(mgr.validate_write("{desktop}/script.ps1").is_err());
     // App-data outside the workspace and system folders are protected.
     assert!(mgr.validate_write("{home}/AppData/NEXUS AI/config.txt").is_err());
+    #[cfg(windows)]
     assert!(mgr.validate_write("C:\\Windows\\nexus.txt").is_err());
+    #[cfg(not(windows))]
+    assert!(mgr.validate_write("/etc/nexus.txt").is_err());
     assert!(mgr.validate_write(&outside.to_string_lossy()).is_err());
     // Relative paths stay inside the workspace.
     let rel = mgr.validate_write("notes.txt").unwrap();
@@ -203,7 +206,10 @@ fn file_policy_read_write_delete() {
     assert!(mgr.validate_delete("{workspace}").is_err());
     assert!(mgr.validate_delete("{desktop}").is_err());
     assert!(mgr.validate_delete(&outside.to_string_lossy()).is_err());
+    #[cfg(windows)]
     assert!(mgr.validate_delete("C:\\Windows\\System32\\drivers\\etc\\hosts").is_err());
+    #[cfg(not(windows))]
+    assert!(mgr.validate_delete("/etc/hosts").is_err());
 }
 
 #[test]
@@ -215,6 +221,14 @@ fn process_launch_validation_blocks_script_hosts() {
     std::fs::write(&good, b"MZ").unwrap();
     std::fs::write(&bad, b"MZ").unwrap();
     std::fs::write(&script, b"x").unwrap();
+    // On Linux a program must carry the executable bit (the .txt file must not).
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        for exe in [&good, &bad] {
+            std::fs::set_permissions(exe, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+    }
 
     assert!(validate_process_launch(&good, &["--flag".into(), "value".into()]).is_ok());
     let err = validate_process_launch(&bad, &[]).unwrap_err();
@@ -226,6 +240,17 @@ fn process_launch_validation_blocks_script_hosts() {
     // newlines and NUL are always rejected.
     assert!(validate_process_launch(&good, &["a&b|c".into()]).is_ok());
     assert!(validate_process_launch(&good, &["line1\nline2".into()]).is_err());
+    // Linux shells and interpreters are blocked even though they have no ".exe".
+    #[cfg(unix)]
+    for name in ["bash", "sh", "python3.12", "sudo"] {
+        let path = dir.join(name);
+        std::fs::write(&path, b"#!/bin/sh").unwrap();
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        assert!(validate_process_launch(&path, &[]).is_err(), "{name} must be blocked");
+    }
     assert!(contains_shell_metachars("a && b"));
     assert!(!contains_shell_metachars("plain text"));
     let _ = std::fs::remove_dir_all(&dir);
