@@ -117,6 +117,12 @@ pub trait AiProvider: Send + Sync {
     /// True when the model runs on this PC.
     fn is_local(&self) -> bool;
 
+    /// True for models too small to plan with tools: they only answer questions,
+    /// and the built-in planner runs the commands.
+    fn chat_only(&self) -> bool {
+        false
+    }
+
     /// Send one completion request.
     async fn complete(&self, request: CompletionRequest) -> Result<CompletionResponse>;
 

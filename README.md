@@ -41,7 +41,7 @@ and a red STOP button (plus the global hotkey **Ctrl+Alt+Shift+X**) halts the ag
 | **Screen understanding** | UI Automation tree search (buttons, edits, links by name/role/window) and Windows OCR on real screenshots. |
 | **Browser automation** | Opens sites in Chrome or Edge with a separate NEXUS profile, reads page text, lists links, clicks by text or CSS selector, types into fields, presses keys, waits for content, takes PNG screenshots, downloads files from direct links (100 MB at most, always asks first), closes the browser it started. Search works offline with DuckDuckGo Lite. |
 | **Files** | List, search, read, write (with read-back verification), create folders, delete. All paths are confined to your Desktop, Documents, Downloads, Pictures/Videos/Music (read) and NEXUS workspace. Deletes always need a confirmation. |
-| **AI, provider-independent** | Offline command planner by default. Online: Claude (native API), OpenAI, Google Gemini, Mistral, DeepSeek, xAI, Together, OpenRouter, Groq. Local: LM Studio, Ollama, llama.cpp. Plus any custom OpenAI-compatible endpoint. Keys stay in your local database and are never shown again or exported. |
+| **AI, provider-independent** | Offline command planner by default. Online: Claude (native API), OpenAI, Google Gemini, Mistral, DeepSeek, xAI, Together, OpenRouter, Groq. Local: Qwen3 0.6B started by NEXUS, LM Studio, Ollama, llama.cpp. Plus any custom OpenAI-compatible endpoint. Keys stay in your local database and are never shown again or exported. |
 | **Voice** | Hands-free speech recognition (click the microphone once, it listens until you click again) and spoken replies through the Windows `System.Speech` engine — works offline with no extra install. Speech can be interrupted at any time. |
 | **Memory** | Local SQLite store for conversations, approved preferences, task history with per-step reports, permissions and audit log. Export to JSON, wipe conversations or everything, with typed confirmation. |
 | **Security** | 12 explicit permissions (Ask / Allow / Deny), app allowlist, optional browser domain allowlist, command and URL validation, path sandbox, confirmations for delete/close/remember, full audit trail, emergency stop and resume. |
@@ -80,6 +80,17 @@ Offline examples that work with the built-in planner right after installing:
 For free-form requests, open **Settings → AI engine**, pick a preset (for example Ollama or
 LM Studio on your own machine, or OpenAI/Groq with a key), save, and use **Test connection**.
 The task engine, safety gates and tools are identical in both modes.
+
+### Small local Qwen model
+
+For PCs with little memory (tested with 4 GB, no graphics card). It answers questions offline; your
+commands still go to the built-in planner. Expect simple answers, mistakes and 10-20 seconds per reply.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\setup-qwen.ps1   # about 700 MB, Windows only
+```
+
+Then choose **Qwen3 0.6B** in **Settings → AI engine**. NEXUS starts the model, and stops it on exit.
 
 ## Install
 

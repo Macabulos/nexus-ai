@@ -293,7 +293,13 @@ impl TaskEngine {
 
         // ---- 1. Plan -----------------------------------------------------
         let mut plan: TaskPlan = match &provider {
-            Some(p) => match self.plan_with_model(p, &instruction, &context).await {
+            Some(p) => match if !p.chat_only() {
+                self.plan_with_model(p, &instruction, &context).await
+            } else if let Some(plan) = plan_offline(&instruction) {
+                Ok(plan)
+            } else {
+                self.chat_with_model(p, &instruction, &context).await
+            } {
                 Ok(plan) => plan,
                 Err(err) => {
                     self.events.emit(AgentEvent::Info {
@@ -580,6 +586,37 @@ impl TaskEngine {
             .map_err(|e| NexusError::ai(format!("AI planning request failed: {}", e.message)))?;
         let text = response.content.unwrap_or_default();
         parse_plan_json(&text, &self.registry, instruction).map_err(NexusError::ai)
+    }
+
+    /// Plain answer without tools, kept short so a small model on a slow PC can read it.
+    async fn chat_with_model(
+        &self,
+        provider: &Arc<dyn AiProvider>,
+        instruction: &str,
+        context: &ContextBundle,
+    ) -> Result<TaskPlan> {
+        let response = provider
+            .complete(CompletionRequest {
+                messages: vec![
+                    ChatMessage::system(prompts::CHAT_ONLY_SYSTEM_PROMPT),
+                    ChatMessage::user(prompts::chat_user_prompt(instruction, context)),
+                ],
+                tools: Vec::new(),
+                temperature: Some(0.3),
+                max_tokens: Some(200),
+            })
+            .await?;
+        let text = clean_text_reply(&response.content.unwrap_or_default());
+        if text.is_empty() {
+            return Err(NexusError::ai("The AI model returned an empty answer."));
+        }
+        Ok(TaskPlan {
+            goal: truncate_chars(instruction, 90),
+            steps: Vec::new(),
+            source: PlanSource::Model,
+            reply: Some(text),
+            notes: Vec::new(),
+        })
     }
 
     async fn replan_with_model(

@@ -139,6 +139,47 @@ impl AiProvider for MockProvider {
     }
 }
 
+/// A small model: answers questions, never plans.
+struct ChatOnlyModel(MockProvider);
+
+#[async_trait]
+impl AiProvider for ChatOnlyModel {
+    fn name(&self) -> String {
+        "Small model".to_string()
+    }
+    fn is_local(&self) -> bool {
+        true
+    }
+    fn chat_only(&self) -> bool {
+        true
+    }
+    async fn complete(&self, request: CompletionRequest) -> nexus_core::Result<CompletionResponse> {
+        self.0.complete(request).await
+    }
+}
+
+#[tokio::test]
+async fn chat_only_model_answers_questions_and_leaves_commands_to_the_planner() {
+    let launch = MockTool::ok("launch_app", Permission::AppControl).arc();
+    let h = harness("chatonly", vec![launch], Arc::new(AutoApprove), EngineConfig::default());
+    allow_all(&h);
+    let model = Arc::new(ChatOnlyModel(MockProvider {
+        responses: Mutex::new(["Paris.".to_string()].into()),
+        calls: Mutex::new(Vec::new()),
+    }));
+    h.engine.set_provider(Some(model.clone()));
+
+    let r = h.engine.run_turn("c1", "Open Notepad", None).await;
+    assert_eq!(r.steps_ok, 1);
+    assert!(model.0.calls.lock().unwrap().is_empty(), "commands must not wait for the model");
+
+    let r = h.engine.run_turn("c1", "What is the capital of France?", None).await;
+    assert_eq!((r.status, r.reply.as_str()), (TaskStatus::Completed, "Paris."));
+    let calls = model.0.calls.lock().unwrap();
+    let size: usize = calls[0].messages.iter().filter_map(|m| m.content.as_ref()).map(|c| c.len()).sum();
+    assert!(size < 2000, "the prompt must stay short: {size}");
+}
+
 struct Harness {
     engine: Arc<TaskEngine>,
     security: Arc<SecurityManager>,

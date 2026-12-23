@@ -1,6 +1,7 @@
 //! Shared application state for the NEXUS desktop app.
 
 use crate::approvals::UiApprovalHandler;
+use crate::qwen::QwenServer;
 use nexus_ai::{build_provider, ProviderSettings};
 use nexus_browser::BrowserManager;
 use nexus_core::{AgentEvent, EngineConfig, EventBus, TaskEngine};
@@ -124,6 +125,7 @@ pub struct AppState {
     pub voice: Arc<VoiceService>,
     pub approvals: Arc<UiApprovalHandler>,
     pub paths: AppPaths,
+    pub qwen: QwenServer,
     provider_error: Mutex<Option<String>>,
 }
 
@@ -169,6 +171,10 @@ impl AppState {
             Ok(provider) => engine.set_provider(provider),
             Err(e) => provider_error = Some(e.message),
         }
+        let qwen = QwenServer::default();
+        if let Err(e) = qwen.sync(&saved.preset, &paths.data_dir) {
+            provider_error = Some(e);
+        }
 
         Ok(Arc::new(Self {
             db,
@@ -181,6 +187,7 @@ impl AppState {
             voice,
             approvals,
             paths,
+            qwen,
             provider_error: Mutex::new(provider_error),
         }))
     }
@@ -252,5 +259,6 @@ impl AppState {
         self.voice.cancel_listening();
         let _ = self.engine.cancel_current();
         self.approvals.cancel_all();
+        let _ = self.qwen.sync("offline", &self.paths.data_dir);
     }
 }

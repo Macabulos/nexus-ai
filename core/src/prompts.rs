@@ -78,6 +78,27 @@ pub fn planner_user_prompt(instruction: &str, context: &ContextBundle) -> String
     out
 }
 
+pub const CHAT_ONLY_SYSTEM_PROMPT: &str = "You are NEXUS, a friendly assistant on the user's PC. Answer in at most three short sentences. You cannot do computer actions in this answer, so never say that you did one. If the user wants an action, tell them to say a direct command such as \"Take a screenshot\" or \"Open notepad\". If you are not sure, say so.";
+
+/// Question plus the last few messages, for models that only chat.
+pub fn chat_user_prompt(instruction: &str, context: &ContextBundle) -> String {
+    let mut recent: Vec<&MessageRecord> = context.conversation.iter().collect();
+    if recent.last().is_some_and(|m| m.role == "user" && m.content.trim() == instruction.trim()) {
+        recent.pop();
+    }
+    let mut out = String::new();
+    for m in recent.iter().skip(recent.len().saturating_sub(4)) {
+        let who = if m.role == "user" { "User" } else { "NEXUS" };
+        out.push_str(&format!("{who}: {}\n", truncate_chars(&m.content.replace('\n', " "), 200)));
+    }
+    if !out.is_empty() {
+        out.insert_str(0, "Earlier messages:\n");
+        out.push_str("\nAnswer this now:\n");
+    }
+    out.push_str(instruction);
+    out
+}
+
 /// User prompt for a recovery plan after a failed step.
 pub fn recovery_user_prompt(
     instruction: &str,

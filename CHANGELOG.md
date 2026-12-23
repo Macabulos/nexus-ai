@@ -7,6 +7,8 @@ All notable changes to NEXUS are recorded here. The format follows
 
 ### Added
 
+- Small local Qwen3 0.6B model that NEXUS starts itself (`scripts/setup-qwen.ps1`): it answers
+  questions while the offline planner runs commands.
 - `browser_download` tool and the offline command "download <link> to my desktop".
 - Benchmarks for the offline planner, path validation and audit log.
 

@@ -38,7 +38,13 @@ jobs:
           npm --prefix frontend run build
 
       - name: Unit tests (everything except the Windows live suites)
-        run: cargo test --workspace --exclude nexus-desktop --exclude nexus-tests
+        shell: bash # turns on pipefail
+        run: |
+          cargo test --workspace --no-fail-fast --exclude nexus-desktop --exclude nexus-tests 2>&1 | tee test.log || {
+            # Show the failure on the run page, which is readable without the full log.
+            echo "::error title=Unit tests::$(grep -E -A8 '^error|panicked at|[.]{3} FAILED' test.log | head -c 3500 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
+            exit 1
+          }
 
       - name: Build .deb and AppImage
         run: |

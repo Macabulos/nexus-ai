@@ -226,6 +226,7 @@ fn presets_include_offline_and_local_and_remote_options() {
     assert!(all.iter().any(|p| p.id == "offline"));
     assert!(all.iter().any(|p| p.id == "lmstudio" && p.local));
     assert!(all.iter().any(|p| p.id == "ollama" && p.local && !p.needs_key));
+    assert!(all.iter().any(|p| p.id == "qwen" && p.local && !p.needs_key));
     assert!(all.iter().any(|p| p.id == "openai" && !p.local && p.needs_key));
     // Every non-offline preset has a URL except the custom one.
     for p in all {

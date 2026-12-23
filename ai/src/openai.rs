@@ -9,7 +9,7 @@ use nexus_core::{
     AiProvider, CompletionRequest, CompletionResponse, NexusError, Result, Role, ToolCall, ToolSpec,
 };
 use serde_json::{json, Value};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 pub struct OpenAiCompatProvider {
     base_url: String,
@@ -17,6 +17,7 @@ pub struct OpenAiCompatProvider {
     model: String,
     json_mode: bool,
     local: bool,
+    chat_only: bool,
     http: reqwest::Client,
 }
 
@@ -53,8 +54,31 @@ impl OpenAiCompatProvider {
             model: model.trim().to_string(),
             json_mode,
             local,
+            chat_only: false,
             http,
         })
+    }
+
+    /// The small model that NEXUS starts itself: chat only, and worth waiting for while it loads.
+    pub fn chat_only(mut self) -> Self {
+        self.chat_only = true;
+        self
+    }
+
+    async fn send_when_loaded(&self, body: &Value) -> Result<Value> {
+        let started = Instant::now();
+        loop {
+            match self.send(body).await {
+                Err(e)
+                    if self.chat_only
+                        && started.elapsed() < Duration::from_secs(40)
+                        && (e.message.contains("Could not reach") || e.message.contains("HTTP 503")) =>
+                {
+                    tokio::time::sleep(Duration::from_secs(1)).await;
+                }
+                result => return result,
+            }
+        }
     }
 
     fn endpoint(&self) -> String {
@@ -279,10 +303,14 @@ impl AiProvider for OpenAiCompatProvider {
         self.local
     }
 
+    fn chat_only(&self) -> bool {
+        self.chat_only
+    }
+
     async fn complete(&self, request: CompletionRequest) -> Result<CompletionResponse> {
         let use_json = self.json_mode && request.tools.is_empty();
         let body = self.build_body(&request, use_json);
-        let value = match self.send(&body).await {
+        let value = match self.send_when_loaded(&body).await {
             Ok(value) => value,
             // Some local servers reject response_format. Retry once without it.
             Err(err) if use_json && err.message.contains("HTTP 400") => {

@@ -568,6 +568,7 @@ pub fn save_provider_config(state: State<'_, Arc<AppState>>, input: ProviderInpu
 
     // Validate by building the provider before anything is saved.
     let provider = nexus_ai::build_provider(&settings).map_err(|e| e.message)?;
+    st.qwen.sync(preset.id, &st.paths.data_dir)?;
     let raw = serde_json::to_string(&settings).map_err(|e| e.to_string())?;
     st.db.set_setting(KEY_PROVIDER, &raw).map_err(|e| e.to_string())?;
     st.engine.set_provider(provider.clone());
@@ -766,6 +767,7 @@ pub fn wipe_all(state: State<'_, Arc<AppState>>) -> Result<DbStats, String> {
     st.memory.wipe_all().map_err(|e| e.to_string())?;
     // Put the app back into a clean, working default state.
     st.engine.set_provider(None);
+    let _ = st.qwen.sync("offline", &st.paths.data_dir);
     st.set_provider_error(None);
     st.security.set_domain_restricted(false);
     for (key, display) in nexus_security::DEFAULT_APPS {

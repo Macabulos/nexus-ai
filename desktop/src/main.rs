@@ -7,6 +7,7 @@ mod approvals;
 mod commands;
 #[cfg(windows)]
 mod hotkey;
+mod qwen;
 mod state;
 
 use state::AppState;

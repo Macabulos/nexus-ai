@@ -30,6 +30,15 @@ pub fn presets() -> &'static [Preset] {
             local: true,
         },
         Preset {
+            id: "qwen",
+            label: "Qwen3 0.6B (small, runs in NEXUS)",
+            description: "Small Qwen model that NEXUS starts on this PC. It answers questions; the offline planner runs your commands. Install it once with scripts/setup-qwen.ps1.",
+            base_url: "http://127.0.0.1:8391/v1",
+            default_model: "qwen3-0.6b",
+            needs_key: false,
+            local: true,
+        },
+        Preset {
             id: "lmstudio",
             label: "LM Studio (local)",
             description: "Local OpenAI-compatible server. Start the server in LM Studio, then load a model.",
@@ -245,6 +254,9 @@ pub fn build_provider(settings: &ProviderSettings) -> Result<Option<Arc<dyn AiPr
         resolved.timeout_secs,
         p.local,
     )?;
+    if p.id == "qwen" {
+        return Ok(Some(Arc::new(provider.chat_only())));
+    }
     Ok(Some(Arc::new(provider)))
 }
 
