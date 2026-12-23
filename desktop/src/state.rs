@@ -150,7 +150,7 @@ impl AppState {
         let approvals = Arc::new(UiApprovalHandler::new(events.clone()));
         let vision = Arc::new(VisionService::new());
         let browser = Arc::new(BrowserManager::new(paths.browser_profile_dir.clone()));
-        let voice = VoiceService::new(events.clone());
+        let voice = VoiceService::new(events.clone(), paths.data_dir.join("voice"));
         let registry = nexus_automation::build_registry(vision.clone(), browser.clone());
         let mut config = EngineConfig::default();
         config.screenshot_dir = Some(paths.screenshots_dir.clone());

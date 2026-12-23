@@ -81,6 +81,16 @@ For free-form requests, open **Settings → AI engine**, pick a preset (for exam
 LM Studio on your own machine, or OpenAI/Groq with a key), save, and use **Test connection**.
 The task engine, safety gates and tools are identical in both modes.
 
+### Only my voice
+
+NEXUS can learn your voice and ignore other people and the TV. Install the model once, then open
+**Settings → Voice** and click **Teach my voice**. The voice fingerprint stays on your PC. It is a
+convenience filter, not a security lock: a recording of you would pass.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\setup-voice.ps1   # about 40 MB, Windows only
+```
+
 ### Small local Qwen model
 
 For PCs with little memory (tested with 4 GB, no graphics card). It answers questions offline; your

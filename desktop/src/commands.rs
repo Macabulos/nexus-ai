@@ -32,6 +32,7 @@ pub struct EmergencyView {
 pub struct VoiceView {
     pub listening: bool,
     pub speaking: bool,
+    pub only_my_voice: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -182,6 +183,7 @@ fn voice_view(st: &AppState) -> VoiceView {
     VoiceView {
         listening: st.voice.is_listening(),
         speaking: st.voice.is_speaking(),
+        only_my_voice: st.voice.only_my_voice(),
     }
 }
 
@@ -669,6 +671,25 @@ pub fn start_listening(state: State<'_, Arc<AppState>>) -> Result<bool, String> 
 }
 
 #[tauri::command]
+pub fn learn_my_voice(state: State<'_, Arc<AppState>>) -> Result<(), String> {
+    let st = state.inner();
+    if st.security.permission_mode(Permission::Voice) == PermissionMode::Denied {
+        return Err("Voice is denied in Security settings.".to_string());
+    }
+    st.voice.learn_my_voice().map_err(|e| e.to_string())?;
+    st.security.audit("user", "voice.learn", None, "ok", Some("learning the user's voice"));
+    Ok(())
+}
+
+#[tauri::command]
+pub fn forget_my_voice(state: State<'_, Arc<AppState>>) -> Result<VoiceView, String> {
+    let st = state.inner();
+    st.voice.forget_my_voice().map_err(|e| e.to_string())?;
+    st.security.audit("user", "voice.forget", None, "ok", None);
+    Ok(voice_view(st))
+}
+
+#[tauri::command]
 pub fn stop_listening(state: State<'_, Arc<AppState>>) {
     state.voice.stop_listening();
 }
@@ -767,6 +788,7 @@ pub fn wipe_all(state: State<'_, Arc<AppState>>) -> Result<DbStats, String> {
     st.memory.wipe_all().map_err(|e| e.to_string())?;
     // Put the app back into a clean, working default state.
     st.engine.set_provider(None);
+    st.voice.forget_my_voice().map_err(|e| e.to_string())?;
     let _ = st.qwen.sync("offline", &st.paths.data_dir);
     st.set_provider_error(None);
     st.security.set_domain_restricted(false);

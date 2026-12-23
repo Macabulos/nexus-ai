@@ -157,6 +157,7 @@ export interface BrowserStatus {
 export interface VoiceView {
   listening: boolean;
   speaking: boolean;
+  only_my_voice?: boolean;
 }
 
 export interface EmergencyView {

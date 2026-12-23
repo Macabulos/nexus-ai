@@ -74,6 +74,8 @@ fn main() {
             commands::voice_status,
             commands::start_listening,
             commands::stop_listening,
+            commands::learn_my_voice,
+            commands::forget_my_voice,
             commands::test_voice,
             commands::stop_speaking,
             commands::list_preferences,

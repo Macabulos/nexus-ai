@@ -4,38 +4,54 @@
 use crate::ps::{recognize_script, spawn_powershell};
 use crate::VoiceError;
 use std::io::{BufRead, BufReader, Read};
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
-/// Keep listening and call `on_text` after every phrase, until `stop` (finishes
+/// What the microphone helper reports.
+pub enum Heard {
+    Text(String),
+    /// Someone other than the saved voice spoke.
+    OtherVoice,
+    /// Percent of the speech needed to learn a voice.
+    Progress(u32),
+    Enrolled,
+}
+
+/// Keep listening and call `on_heard` after every phrase, until `stop` (finishes
 /// the current phrase) or `cancel` (drops it) is set. `on_ready` runs when the
 /// microphone is open. Phrases heard while `muted` is true, or just after, are dropped.
+/// `voice_dir` holds the saved voice; `enroll` learns it instead of recognizing text.
 ///
 /// This function blocks; call it from a worker thread.
 pub fn listen(
+    voice_dir: &Path,
+    enroll: bool,
     stop: &AtomicBool,
     cancel: &AtomicBool,
     muted: impl Fn() -> bool,
     on_ready: impl FnOnce(),
-    on_text: impl FnMut(String),
+    on_heard: impl FnMut(Heard),
 ) -> Result<(), VoiceError> {
     let stop_file = std::env::temp_dir().join(format!("nexus-mic-stop-{}", std::process::id()));
     let _ = std::fs::remove_file(&stop_file);
-    let result = run(stop, cancel, muted, on_ready, on_text, &stop_file);
+    let script = recognize_script(&stop_file.to_string_lossy(), &voice_dir.to_string_lossy(), enroll);
+    let result = run(&script, stop, cancel, muted, on_ready, on_heard, &stop_file);
     let _ = std::fs::remove_file(&stop_file);
     result
 }
 
 fn run(
+    script: &str,
     stop: &AtomicBool,
     cancel: &AtomicBool,
     muted: impl Fn() -> bool,
     on_ready: impl FnOnce(),
-    mut on_text: impl FnMut(String),
-    stop_file: &std::path::Path,
+    mut on_heard: impl FnMut(Heard),
+    stop_file: &Path,
 ) -> Result<(), VoiceError> {
-    let mut child = spawn_powershell(&recognize_script(&stop_file.to_string_lossy()))?;
+    let mut child = spawn_powershell(script)?;
     let stdout = child.stdout.take().ok_or_else(|| VoiceError::Failed("No output pipe.".to_string()))?;
     let mut stderr = child.stderr.take().ok_or_else(|| VoiceError::Failed("No error pipe.".to_string()))?;
     let (tx, lines) = mpsc::channel();
@@ -56,6 +72,7 @@ fn run(
     let mut deadline = Some(Instant::now() + Duration::from_secs(30));
     let mut on_ready = Some(on_ready);
     let mut muted_until = Instant::now();
+    let mut enrolled = false;
     let mut other_output = String::new();
     loop {
         if muted() {
@@ -70,8 +87,17 @@ fn run(
                     }
                 } else if let Some(text) = line.strip_prefix("TEXT:") {
                     if Instant::now() >= muted_until && !cancel.load(Ordering::SeqCst) {
-                        on_text(text.trim().to_string());
+                        on_heard(Heard::Text(text.trim().to_string()));
                     }
+                } else if line == "OTHER" {
+                    if Instant::now() >= muted_until {
+                        on_heard(Heard::OtherVoice);
+                    }
+                } else if let Some(percent) = line.strip_prefix("PROGRESS:") {
+                    on_heard(Heard::Progress(percent.parse().unwrap_or(0)));
+                } else if line == "ENROLLED" {
+                    enrolled = true;
+                    on_heard(Heard::Enrolled);
                 } else {
                     other_output.push_str(&line);
                 }
@@ -115,7 +141,7 @@ fn run(
         };
         return Err(VoiceError::Failed(message));
     }
-    if !stop.load(Ordering::SeqCst) {
+    if !enrolled && !stop.load(Ordering::SeqCst) {
         return Err(VoiceError::Failed("The microphone was disconnected. Click it to listen again.".to_string()));
     }
     Ok(())
