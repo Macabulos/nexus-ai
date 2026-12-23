@@ -214,6 +214,11 @@ fn collect(
             if visited >= MAX_NODES {
                 break;
             }
+            // NEXUS shows the user's own words, so "click Save" would match its own window.
+            if unsafe { el.CurrentProcessId() }.is_ok_and(|pid| pid as u32 == std::process::id()) {
+                child = unsafe { walker.GetNextSiblingElement(&el) };
+                continue;
+            }
             if let Some(info) = read_element(&el) {
                 if matches_query(&info, query) {
                     found.push((info, el.clone()));

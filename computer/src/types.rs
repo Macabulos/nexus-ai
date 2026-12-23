@@ -37,3 +37,22 @@ pub enum WindowAction {
     Restore,
     Close,
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Shape {
+    Circle,
+    Box,
+    Arrow,
+    Text,
+}
+
+/// Something drawn above all windows around a screen area. A `Text` needs no area.
+#[derive(Debug, Clone)]
+pub struct Mark {
+    pub shape: Shape,
+    pub x: i32,
+    pub y: i32,
+    pub width: i32,
+    pub height: i32,
+    pub text: String,
+}

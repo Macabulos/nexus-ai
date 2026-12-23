@@ -8,10 +8,12 @@ pub mod screen;
 pub mod system;
 
 use nexus_browser::{BrowserError, BrowserManager};
-use nexus_core::{ToolOutcome, ToolSpec};
+use nexus_computer::{Mark, Shape};
+use nexus_core::{AgentEvent, ToolContext, ToolOutcome, ToolSpec};
 use nexus_vision::VisionService;
 use serde_json::{json, Value};
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 /// Shared services the tools use.
 pub struct Deps {
@@ -86,11 +88,78 @@ pub(crate) fn browser_failure(err: BrowserError) -> ToolOutcome {
     ToolOutcome::failure(err.to_string(), retryable)
 }
 
-pub(crate) fn cancelled(ctx: &nexus_core::ToolContext) -> Option<ToolOutcome> {
+pub(crate) fn cancelled(ctx: &ToolContext) -> Option<ToolOutcome> {
     if ctx.cancel.is_cancelled() {
         Some(ToolOutcome::failure("Stopped before the step finished.", false))
     } else {
         None
+    }
+}
+
+/// How long a step waits for the user before it gives up. It stays below the engine's step timeout,
+/// because a repeated step would type its text again.
+const USER_WAIT: Duration = Duration::from_secs(45);
+
+/// Lets the user take over the mouse and keyboard: waits until they pause.
+pub(crate) struct Turn {
+    window: Option<isize>,
+    deadline: Instant,
+}
+
+impl Turn {
+    pub(crate) fn new() -> Self {
+        Self { window: nexus_computer::foreground_window().map(|w| w.hwnd), deadline: Instant::now() + USER_WAIT }
+    }
+
+    /// Returns the reason when the step must not go on. With `same_window` it also stops when the
+    /// user went to another window, so the keys do not land there.
+    pub(crate) async fn wait(&self, ctx: &ToolContext, same_window: bool) -> Result<(), ToolOutcome> {
+        if !nexus_computer::user_active() {
+            return cancelled(ctx).map_or(Ok(()), Err);
+        }
+        let status = |phase: &str, message: &str| {
+            ctx.events.emit(AgentEvent::Status { phase: phase.to_string(), message: message.to_string() });
+        };
+        status("paused", "You took over. NEXUS continues when you pause.");
+        while nexus_computer::user_active() {
+            if Instant::now() > self.deadline {
+                return Err(ToolOutcome::failure("You kept using the mouse or keyboard, so NEXUS stopped this step.", false));
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        if let Some(stop) = cancelled(ctx) {
+            return Err(stop);
+        }
+        if same_window {
+            self.check_window()?;
+        }
+        status("executing", "Continuing…");
+        Ok(())
+    }
+
+    pub(crate) fn check_window(&self) -> Result<(), ToolOutcome> {
+        if nexus_computer::foreground_window().map(|w| w.hwnd) == self.window {
+            Ok(())
+        } else {
+            Err(ToolOutcome::failure("Another window opened, so NEXUS stopped typing.", false))
+        }
+    }
+}
+
+/// Click when the user is not using the mouse, and show where.
+pub(crate) async fn click_at(
+    ctx: &ToolContext,
+    (x, y): (i32, i32),
+    button: nexus_computer::MouseButton,
+    double: bool,
+) -> Result<(), ToolOutcome> {
+    Turn::new().wait(ctx, false).await?;
+    let ring = Mark { shape: Shape::Circle, x: x - 14, y: y - 14, width: 28, height: 28, text: String::new() };
+    let _ = nexus_computer::draw(ring, Duration::from_millis(900));
+    match tokio::task::spawn_blocking(move || nexus_computer::click(x, y, button, double)).await {
+        Ok(Ok(())) => Ok(()),
+        Ok(Err(e)) => Err(ToolOutcome::failure(e.to_string(), true)),
+        Err(e) => Err(ToolOutcome::failure(format!("Click task failed: {e}"), true)),
     }
 }
 

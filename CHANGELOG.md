@@ -7,6 +7,10 @@ All notable changes to NEXUS are recorded here. The format follows
 
 ### Added
 
+- Take over at any time: when the user moves the mouse or types in another app, NEXUS waits before it clicks,
+  types or scrolls, and continues after a pause of 1.5 seconds (Windows).
+- `draw_on_screen` tool: circles, boxes, arrows and text above all windows, for example "circle the Save
+  button". A ring shows where NEXUS clicks (Windows).
 - Small bar above the other apps (Ctrl+Shift+Space): type or speak while you work in another app. A new
   instruction replaces the running task, and Esc twice within a second (or saying "stop") stops it.
 - Email by voice or text: "message John in email saying …" opens a filled-in Gmail message in the
@@ -20,6 +24,7 @@ All notable changes to NEXUS are recorded here. The format follows
 
 ### Fixed
 
+- Searching for a control no longer finds the NEXUS window itself.
 - "What is my system info?" is understood without an AI model.
 - Links that contain `?` and `&` now open in the default browser.
 - A stop just before a step begins is now reported as "Stopped." instead of "The task did not complete."

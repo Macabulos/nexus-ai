@@ -76,11 +76,14 @@ Offline examples that work with the built-in planner right after installing:
 - `Remember that I prefer short answers`, `What do you remember?`
 - `Message ana@example.com in email saying I will be late` — opens the filled-in message in Gmail in
   your default browser; you press Send
+- `Circle the Save button`, `Show me where Settings is`, `Write good morning on the screen`,
+  `Clear the drawings`
 - `Wait 5 seconds`, `What is my system info?`, `Copy hello to the clipboard`
 - `Help` — lists example commands
 
 Press **Ctrl+Shift+Space** for the small bar that stays above your other apps. Type or speak there, give
 a new instruction while NEXUS works to replace the running task, and press **Esc** twice to stop it.
+Move the mouse or type in another app to take over: NEXUS waits and continues when you pause.
 
 For free-form requests, open **Settings → AI engine**, pick a preset (for example Ollama or
 LM Studio on your own machine, or OpenAI/Groq with a key), save, and use **Test connection**.
@@ -192,7 +195,7 @@ before `scripts/e2e-ui.mjs`, and do not touch the mouse or keyboard while it run
 frontend/ (React + TypeScript)  ⇄  desktop/ (Tauri shell, 45 commands, events)
                                          │
         ┌────────────────────────────────┼──────────────────────────────┐
-   core/ (task engine, planner,      automation/ (40 tools)          ai/ (providers,
+   core/ (task engine, planner,      automation/ (41 tools)          ai/ (providers,
    approval, reporting, events)           │                          presets)
         │             │                  │
    security/         memory/        windows/  computer/  vision/  browser/  voice/

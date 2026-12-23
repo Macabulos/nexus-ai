@@ -13,7 +13,11 @@ pub mod clipboard;
 #[cfg(windows)]
 pub mod input;
 #[cfg(windows)]
+pub mod overlay;
+#[cfg(windows)]
 pub mod screen;
+#[cfg(windows)]
+pub mod user;
 #[cfg(windows)]
 pub mod window;
 
@@ -24,14 +28,18 @@ mod unsupported;
 pub use unsupported::*;
 
 pub use error::{CResult, ComputerError};
-pub use types::{MouseButton, ScrollDirection, WindowAction, WindowInfo};
+pub use types::{Mark, MouseButton, ScrollDirection, Shape, WindowAction, WindowInfo};
 
 #[cfg(windows)]
 pub use clipboard::{read_clipboard, set_clipboard};
 #[cfg(windows)]
 pub use input::{click, move_mouse, press_keys, scroll, type_text};
 #[cfg(windows)]
-pub use screen::capture_screen;
+pub use overlay::{clear_drawings, draw};
+#[cfg(windows)]
+pub use screen::{capture_screen, virtual_screen_rect};
+#[cfg(windows)]
+pub use user::{user_active, UserWatch};
 #[cfg(windows)]
 pub use window::{find_window, focus_window, foreground_window, list_windows, window_action};
 

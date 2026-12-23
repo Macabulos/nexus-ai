@@ -16,7 +16,7 @@ use tools::browser::{
 use tools::files::{CreateFolderTool, DeletePathTool, ListFilesTool, ReadFileTool, SearchFilesTool, WriteFileTool};
 use tools::input::{ClickTool, PressKeysTool, ScrollTool, TypeTextTool};
 use tools::screen::{
-    ClickElementTool, FindElementsTool, ReadScreenTool, ScreenshotTool, SetElementTextTool, WaitForScreenChangeTool,
+    ClickElementTool, DrawTool, FindElementsTool, ReadScreenTool, ScreenshotTool, SetElementTextTool, WaitForScreenChangeTool,
 };
 use tools::system::{
     ClipboardTool, FocusWindowTool, LaunchAppTool, ListProcessesTool, ListWindowsTool, NotifyTool, OpenFolderTool,
@@ -53,6 +53,9 @@ pub fn build_registry(vision: Arc<VisionService>, browser: Arc<BrowserManager>) 
         vision: deps.vision.clone(),
     }));
     registry.register(Arc::new(ClickElementTool {
+        vision: deps.vision.clone(),
+    }));
+    registry.register(Arc::new(DrawTool {
         vision: deps.vision.clone(),
     }));
     registry.register(Arc::new(SetElementTextTool {

@@ -226,6 +226,7 @@ impl AppState {
     /// Emergency stop: cancel everything, deny pending approvals, stop voice,
     /// block all further actions and tell the UI.
     pub fn trigger_emergency_stop(&self, reason: &str) {
+        nexus_computer::clear_drawings();
         let _ = self.engine.cancel_current();
         self.approvals.cancel_all();
         self.voice.stop_speaking();
@@ -239,6 +240,7 @@ impl AppState {
 
     /// Stop the running task, or close an approval dialog that is still open.
     pub fn cancel_task(&self) -> bool {
+        nexus_computer::clear_drawings();
         let cancelled = self.engine.cancel_current();
         if cancelled {
             self.security.audit("user", "task.cancel_requested", None, "ok", None);

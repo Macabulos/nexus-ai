@@ -256,6 +256,15 @@ static RE_CLICK_AT: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?i)^click\s+(?:at\s+)?(\d{1,5})\s*[, ]\s*(\d{1,5})$").unwrap());
 static RE_FIND_SCREEN: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?i)^(?:find|locate|look\s+for)\s+(.+?)\s+on\s+(?:the\s+|my\s+)?screen$").unwrap());
+static RE_DRAW_AT: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)^(?:draw\s+an?\s+(circle|box|arrow)\s+(?:around|to|at|on)|(circle|highlight|point\s+(?:to|at)|show\s+me\s+where))\s+(?:the\s+|my\s+)?(.+?)(?:\s+(?:button|link|icon|tab|menu|field))?(?:\s+(?:is|are))?(?:\s+on\s+(?:the|my)\s+screen)?$").unwrap()
+});
+static RE_DRAW_TEXT: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)^(?:write|show|put|display)\s+(?:the\s+(?:text|words?)\s+)?(.+?)\s+on\s+(?:the|my)\s+screen$").unwrap()
+});
+static RE_DRAW_CLEAR: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)^(?:clear|remove|erase|delete|hide)\s+(?:(?:the|my|all)\s+)*(?:screen|drawings?)(?:\s+(?:on|from)\s+(?:the|my)\s+screen)?$").unwrap()
+});
 static RE_CREATE_FOLDER: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)^(?:create|make|new)\s+(?:a\s+)?(?:new\s+)?folder(?:\s+(?:called|named))?\s+(.+?)(?:\s+(?:on|in)\s+(?:my\s+|the\s+)?(desktop|documents?|downloads?))?$").unwrap()
 });
@@ -605,6 +614,35 @@ fn clause_to_step(raw: &str) -> Option<PlanStep> {
             "find_elements",
             json!({"query": q}),
             format!("Find \"{q}\" on the screen"),
+        ));
+    }
+
+    // -- drawing -----------------------------------------------------------
+    if RE_DRAW_CLEAR.is_match(&clause) {
+        return Some(PlanStep::new("draw_on_screen", json!({"clear": true}), "Remove the drawings"));
+    }
+    if let Some(c) = RE_DRAW_AT.captures(&clause) {
+        let shape = match c.get(1).or(c.get(2))?.as_str().to_lowercase().as_str() {
+            "box" | "highlight" => "box",
+            "circle" => "circle",
+            _ => "arrow",
+        };
+        let target = strip_quotes(&c[3]);
+        if target.eq_ignore_ascii_case("screen") {
+            return Some(PlanStep::new("draw_on_screen", json!({"shape": shape}), format!("Draw a {shape}")));
+        }
+        return Some(PlanStep::new(
+            "draw_on_screen",
+            json!({"shape": shape, "target": target, "text": target}),
+            format!("Show \"{}\" on the screen", truncate_chars(&target, 50)),
+        ));
+    }
+    if let Some(c) = RE_DRAW_TEXT.captures(&clause) {
+        let text = strip_quotes(&c[1]);
+        return Some(PlanStep::new(
+            "draw_on_screen",
+            json!({"shape": "text", "text": text}),
+            format!("Show \"{}\" on the screen", truncate_chars(&text, 50)),
         ));
     }
 

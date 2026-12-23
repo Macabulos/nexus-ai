@@ -3,7 +3,7 @@
 //! shortcut: mouse, keyboard, clipboard, screen and window control are not implemented on Linux, add X11/Wayland support when needed.
 
 use crate::error::{CResult, ComputerError};
-use crate::types::{MouseButton, ScrollDirection, WindowAction, WindowInfo};
+use crate::types::{Mark, MouseButton, ScrollDirection, WindowAction, WindowInfo};
 use nexus_core::ScreenImage;
 use std::time::Duration;
 
@@ -37,6 +37,13 @@ pub fn capture_screen() -> CResult<ScreenImage> {
 }
 pub fn virtual_screen_rect() -> CResult<(i32, i32, i32, i32)> {
     unsupported("Screen capture")
+}
+pub fn draw(_mark: Mark, _time: Duration) -> CResult<()> {
+    unsupported("Drawing on the screen")
+}
+pub fn clear_drawings() {}
+pub fn user_active() -> bool {
+    false
 }
 pub fn list_windows() -> Vec<WindowInfo> {
     Vec::new()

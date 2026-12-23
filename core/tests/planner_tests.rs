@@ -492,3 +492,23 @@ fn the_system_info_question_from_the_readme_works() {
         assert_eq!(plan.steps[0].tool, "system_info", "{said}");
     }
 }
+
+#[test]
+fn drawing_commands() {
+    for (said, args) in [
+        ("Circle the Save button", json!({"shape": "circle", "target": "Save", "text": "Save"})),
+        ("Draw an arrow to File", json!({"shape": "arrow", "target": "File", "text": "File"})),
+        ("show me where the Sign in button is", json!({"shape": "arrow", "target": "Sign in", "text": "Sign in"})),
+        ("Highlight Bold on my screen", json!({"shape": "box", "target": "Bold", "text": "Bold"})),
+        ("Draw a circle on the screen", json!({"shape": "circle"})),
+        ("Write good morning on the screen", json!({"shape": "text", "text": "good morning"})),
+        ("Clear the drawings", json!({"clear": true})),
+    ] {
+        let plan = plan_offline(said).unwrap_or_else(|| panic!("no plan: {said}"));
+        assert_eq!((plan.steps[0].tool.as_str(), &plan.steps[0].args), ("draw_on_screen", &args), "{said}");
+    }
+    for other in ["What is on my screen", "Delete the file notes.txt", "Show windows", "Find Save on my screen"] {
+        let steps = plan_offline(other).map(|p| p.steps).unwrap_or_default();
+        assert!(steps.iter().all(|s| s.tool != "draw_on_screen"), "{other}");
+    }
+}

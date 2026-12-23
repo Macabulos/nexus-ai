@@ -1,6 +1,6 @@
 //! Mouse and keyboard tools.
 
-use super::{invalid, opt_bool, opt_i64, opt_str, opt_u64, req_str, schema, short, spec, Deps};
+use super::{invalid, opt_bool, opt_i64, opt_str, opt_u64, req_str, schema, short, spec, Deps, Turn};
 use async_trait::async_trait;
 use nexus_core::{Tool, ToolContext, ToolOutcome, ToolSpec};
 use nexus_security::Permission;
@@ -34,7 +34,7 @@ impl Tool for ClickTool {
     fn permission(&self) -> Permission {
         Permission::InputControl
     }
-    async fn execute(&self, args: Value, _ctx: &ToolContext) -> ToolOutcome {
+    async fn execute(&self, args: Value, ctx: &ToolContext) -> ToolOutcome {
         let (Some(x), Some(y)) = (opt_i64(&args, "x"), opt_i64(&args, "y")) else {
             return invalid("Arguments \"x\" and \"y\" are required (screen pixels).");
         };
@@ -46,14 +46,13 @@ impl Tool for ClickTool {
         };
         let double = opt_bool(&args, "double", false);
         let (x, y) = (x as i32, y as i32);
-        match tokio::task::spawn_blocking(move || nexus_computer::click(x, y, button, double)).await {
-            Ok(Ok(())) => ToolOutcome::success(format!(
+        match super::click_at(ctx, (x, y), button, double).await {
+            Ok(()) => ToolOutcome::success(format!(
                 "{} at ({x}, {y}). NEXUS cannot confirm what a raw click did; check the screen or the next step.",
                 if double { "Double-clicked" } else { "Clicked" }
             ))
             .with_data(json!({"x": x, "y": y, "double": double})),
-            Ok(Err(e)) => ToolOutcome::failure(e.to_string(), true),
-            Err(e) => ToolOutcome::failure(format!("Click task failed: {e}"), true),
+            Err(stop) => stop,
         }
     }
 }
@@ -87,8 +86,19 @@ impl Tool for TypeTextTool {
             return invalid("The text is too long to type at once (4000 characters at most).");
         }
         let before = self.vision.focused_value().await;
-        let typed = text.clone();
-        let result = tokio::task::spawn_blocking(move || nexus_computer::type_text(&typed)).await;
+        // In short pieces, so the user can take over or stop in the middle of a long text.
+        let turn = Turn::new();
+        let mut result = Ok(Ok(()));
+        for piece in text.chars().collect::<Vec<_>>().chunks(4) {
+            if let Err(stop) = turn.wait(ctx, true).await.and_then(|_| turn.check_window()) {
+                return stop;
+            }
+            let piece: String = piece.iter().collect();
+            result = tokio::task::spawn_blocking(move || nexus_computer::type_text(&piece)).await;
+            if !matches!(result, Ok(Ok(()))) {
+                break;
+            }
+        }
         if let Some(stop) = super::cancelled(ctx) {
             return stop;
         }
@@ -138,7 +148,7 @@ impl Tool for PressKeysTool {
     fn permission(&self) -> Permission {
         Permission::InputControl
     }
-    async fn execute(&self, args: Value, _ctx: &ToolContext) -> ToolOutcome {
+    async fn execute(&self, args: Value, ctx: &ToolContext) -> ToolOutcome {
         let combos: Vec<String> = match args.get("keys") {
             Some(Value::String(s)) => vec![s.clone()],
             Some(Value::Array(items)) => items.iter().filter_map(|v| v.as_str().map(|s| s.to_string())).collect(),
@@ -152,7 +162,11 @@ impl Tool for PressKeysTool {
             return invalid("Too many key presses at once (12 at most).");
         }
         let shown = combos.iter().take(6).cloned().collect::<Vec<_>>().join(", ");
+        let turn = Turn::new();
         for combo in &combos {
+            if let Err(stop) = turn.wait(ctx, true).await {
+                return stop;
+            }
             let c = combo.clone();
             match tokio::task::spawn_blocking(move || nexus_computer::press_keys(&c)).await {
                 Ok(Ok(())) => tokio::time::sleep(Duration::from_millis(90)).await,
@@ -193,7 +207,7 @@ impl Tool for ScrollTool {
     fn permission(&self) -> Permission {
         Permission::InputControl
     }
-    async fn execute(&self, args: Value, _ctx: &ToolContext) -> ToolOutcome {
+    async fn execute(&self, args: Value, ctx: &ToolContext) -> ToolOutcome {
         let direction = match req_str(&args, "direction") {
             Ok(v) => v.to_lowercase(),
             Err(e) => return invalid(e),
@@ -206,6 +220,9 @@ impl Tool for ScrollTool {
         let amount = opt_u64(&args, "amount", 3, 1, 50) as u32;
         let x = opt_i64(&args, "x").map(|v| v as i32);
         let y = opt_i64(&args, "y").map(|v| v as i32);
+        if let Err(stop) = Turn::new().wait(ctx, false).await {
+            return stop;
+        }
         match tokio::task::spawn_blocking(move || nexus_computer::scroll(x, y, dir, amount)).await {
             Ok(Ok(())) => ToolOutcome::success(format!(
                 "Scrolled {} {amount} notch(es). NEXUS cannot confirm the scroll result; take a screenshot if unsure.",

@@ -1,13 +1,15 @@
 //! Screen and vision tools: screenshots, screen reading (UIA + OCR), finding
 //! and clicking UI controls, and waiting for screen changes.
 
-use super::{invalid, opt_bool, opt_str, opt_u64, req_str, schema, short, spec};
+use super::{invalid, opt_bool, opt_i64, opt_str, opt_u64, req_str, schema, short, spec};
 use async_trait::async_trait;
+use nexus_computer::{Mark, Shape};
 use nexus_core::{Tool, ToolContext, ToolImage, ToolOutcome, ToolSpec};
 use nexus_security::Permission;
 use nexus_vision::{ElementQuery, UiElement, VisionService};
 use serde_json::{json, Value};
 use std::sync::Arc;
+use std::time::Duration;
 
 async fn capture(ctx: &ToolContext) -> Result<nexus_core::ScreenImage, ToolOutcome> {
     if let Some(stop) = super::cancelled(ctx) {
@@ -293,6 +295,10 @@ impl Tool for ClickElementTool {
             return invalid("Argument \"query\" is required for click_element.");
         }
         let index = opt_u64(&args, "index", 0, 0, 50) as usize;
+        // Before the search: the user may move the window.
+        if let Err(stop) = super::Turn::new().wait(ctx, false).await {
+            return stop;
+        }
         let list = match self.vision.find(query).await {
             Ok(l) => l,
             Err(e) => return ToolOutcome::failure(format!("Could not read UI controls: {e}"), true),
@@ -307,14 +313,95 @@ impl Tool for ClickElementTool {
             return ToolOutcome::failure(format!("The control {} is disabled.", element_label(&el)), true);
         }
         let (x, y) = (el.center_x, el.center_y);
-        match tokio::task::spawn_blocking(move || nexus_computer::click(x, y, nexus_computer::MouseButton::Left, false)).await {
-            Ok(Ok(())) => ToolOutcome::success(format!(
+        match super::click_at(ctx, (x, y), nexus_computer::MouseButton::Left, false).await {
+            Ok(()) => ToolOutcome::success(format!(
                 "Clicked {} — NEXUS cannot confirm the result of a raw click; check the next step or the screenshot.",
                 element_label(&el)
             ))
             .with_data(json!({"element": el})),
-            Ok(Err(e)) => ToolOutcome::failure(e.to_string(), true),
-            Err(e) => ToolOutcome::failure(format!("Click task failed: {e}"), true),
+            Err(stop) => stop,
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// draw_on_screen
+// ---------------------------------------------------------------------------
+
+pub struct DrawTool {
+    pub vision: Arc<VisionService>,
+}
+
+#[async_trait]
+impl Tool for DrawTool {
+    fn spec(&self) -> ToolSpec {
+        spec(
+            "draw_on_screen",
+            "Draw above all windows to show the user something: a circle, box or arrow at a UI control (target) or at screen coordinates, or a text. Clicks go through the drawing, and it disappears by itself.",
+            schema(
+                json!({
+                    "shape": {"type": "string", "enum": ["circle", "box", "arrow", "text"]},
+                    "target": {"type": "string", "description": "Visible name of the control to mark, e.g. \"Save\"."},
+                    "text": {"type": "string", "description": "Label at the shape, or the text to show."},
+                    "x": {"type": "integer"},
+                    "y": {"type": "integer"},
+                    "width": {"type": "integer"},
+                    "height": {"type": "integer"},
+                    "seconds": {"type": "integer", "minimum": 1, "maximum": 60},
+                    "clear": {"type": "boolean", "description": "Remove all drawings instead."}
+                }),
+                &[],
+            ),
+        )
+    }
+    fn permission(&self) -> Permission {
+        Permission::InputControl
+    }
+    async fn execute(&self, args: Value, ctx: &ToolContext) -> ToolOutcome {
+        if let Some(stop) = super::cancelled(ctx) {
+            return stop;
+        }
+        if opt_bool(&args, "clear", false) {
+            nexus_computer::clear_drawings();
+            return ToolOutcome::success("Removed the drawings from the screen.");
+        }
+        let name = opt_str(&args, "shape").unwrap_or_else(|| "circle".to_string()).to_lowercase();
+        let shape = match name.as_str() {
+            "circle" => Shape::Circle,
+            "box" => Shape::Box,
+            "arrow" => Shape::Arrow,
+            "text" => Shape::Text,
+            other => return invalid(format!("Unknown shape \"{other}\". Use circle, box, arrow or text.")),
+        };
+        let text = short(&opt_str(&args, "text").unwrap_or_default(), 300);
+        if shape == Shape::Text && text.is_empty() {
+            return invalid("Argument \"text\" is required to show a text.");
+        }
+        let number = |key: &str| opt_i64(&args, key).map(|v| v.clamp(-100_000, 100_000) as i32);
+        let mut place = "on the screen".to_string();
+        let (x, y, width, height) = if let Some(target) = opt_str(&args, "target") {
+            let query = ElementQuery { include_text: true, ..ElementQuery::by_name(&target) };
+            let found = match self.vision.find(query).await {
+                Ok(list) => list.into_iter().find(|e| e.width > 0 && e.height > 0),
+                Err(e) => return ToolOutcome::failure(format!("Could not read UI controls: {e}"), true),
+            };
+            let Some(el) = found else {
+                return ToolOutcome::failure(format!("Nothing on the screen is called \"{}\".", short(&target, 60)), true);
+            };
+            place = format!("at {}", element_label(&el));
+            (el.x, el.y, el.width, el.height)
+        } else if let (Some(x), Some(y)) = (number("x"), number("y")) {
+            (x, y, number("width").unwrap_or(80).max(1), number("height").unwrap_or(80).max(1))
+        } else {
+            match nexus_computer::virtual_screen_rect() {
+                Ok((x, y, w, h)) => (x + w / 2 - 120, y + h / 2 - 90, 240, 180),
+                Err(e) => return ToolOutcome::failure(e.to_string(), false),
+            }
+        };
+        let seconds = opt_u64(&args, "seconds", 8, 1, 60);
+        match nexus_computer::draw(Mark { shape, x, y, width, height, text }, Duration::from_secs(seconds)) {
+            Ok(()) => ToolOutcome::success(format!("Drew a {name} {place} for {seconds} seconds.")),
+            Err(e) => ToolOutcome::failure(e.to_string(), false),
         }
     }
 }

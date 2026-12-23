@@ -50,6 +50,8 @@ pub fn spawn_hotkeys(state: Arc<AppState>, app: AppHandle) {
             }
             SetTimer(None, 0, 40, None);
             let mut escape = DoublePress::default();
+            // The user's input is watched only while a task runs.
+            let mut watch: Option<nexus_computer::UserWatch> = None;
             let mut msg = MSG::default();
             while GetMessageW(&mut msg, None, 0, 0).0 > 0 {
                 match (msg.message, msg.wParam.0 as i32) {
@@ -58,6 +60,10 @@ pub fn spawn_hotkeys(state: Arc<AppState>, app: AppHandle) {
                         let _ = app.emit(BAR_CHANNEL, ());
                     }
                     (WM_TIMER, _) => {
+                        let busy = state.engine.is_busy();
+                        if busy != watch.is_some() {
+                            watch = busy.then(nexus_computer::UserWatch::start);
+                        }
                         let hwnd = GetForegroundWindow();
                         let mut pid = 0;
                         GetWindowThreadProcessId(hwnd, Some(&mut pid));
@@ -65,7 +71,7 @@ pub fn spawn_hotkeys(state: Arc<AppState>, app: AppHandle) {
                             OTHER_APP.store(hwnd.0 as isize, Ordering::Relaxed);
                         }
                         let down = GetAsyncKeyState(VK_ESCAPE.0 as i32) < 0;
-                        if escape.update(down, Instant::now()) && state.engine.is_busy() {
+                        if escape.update(down, Instant::now()) && busy {
                             state.cancel_task();
                         }
                     }
