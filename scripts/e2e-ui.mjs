@@ -81,6 +81,8 @@ if (!attach) {
     env: {
       ...process.env,
       NEXUS_DATA_DIR: dataDir,
+      // Its own folder: WebView2 refuses to start next to an open NEXUS with other browser arguments.
+      WEBVIEW2_USER_DATA_FOLDER: path.join(dataDir, 'webview'),
       WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${PORT}`,
     },
     stdio: 'ignore',
@@ -292,6 +294,8 @@ try {
   await page.waitFor("window.__t.qa('[data-testid^=\"perm-screen_capture\"]').length >= 3", 10000, 'permission rows');
   const permRowCount = await page.evaluate("window.__t.qa('[data-testid^=\"perm-\"]').length");
   check('twelve permissions are listed', permRowCount >= 36, `${permRowCount} controls`);
+  // The page refreshes the permissions after it opens.
+  await page.waitFor("window.__t.text('[data-testid=\"perm-screen_capture\"] .seg.is-active') === 'Allow'", 8000, 'screen capture allowed');
   const screenMode = await page.evaluate("window.__t.text('[data-testid=\"perm-screen_capture\"] .seg.is-active')");
   check('screen capture shows "Allow" after Always allow', screenMode === 'Allow', screenMode);
   const auditText = await page.evaluate("window.__t.text('[data-testid=\"audit-table\"] tbody')");
