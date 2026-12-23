@@ -57,13 +57,15 @@ fn run(
     });
 
     // Opening the microphone can take several seconds on a slow PC.
-    let mut deadline = Some(Instant::now() + Duration::from_secs(30));
+    let mut deadline = Some(Instant::now() + Duration::from_secs(60));
     let mut on_ready = Some(on_ready);
-    let mut muted_until = Instant::now();
+    let mut last_muted = None;
+    // How long ago the phrase began. Windows does not say; phrases take about a second.
+    let mut age = Duration::from_secs(1);
     let mut other_output = String::new();
     loop {
         if muted() {
-            muted_until = Instant::now() + Duration::from_millis(1500);
+            last_muted = Some(Instant::now());
         }
         match lines.recv_timeout(Duration::from_millis(50)) {
             Ok(line) => {
@@ -72,8 +74,12 @@ fn run(
                     if let Some(f) = on_ready.take() {
                         f();
                     }
+                } else if let Some(ms) = line.strip_prefix("AGE:") {
+                    age = Duration::from_millis(ms.parse().unwrap_or(1000));
                 } else if let Some(text) = line.strip_prefix("TEXT:") {
-                    if Instant::now() >= muted_until && !cancel.load(Ordering::SeqCst) {
+                    // Drops what NEXUS itself said, with half a second for the echo.
+                    let own_voice = last_muted.is_some_and(|m: Instant| m.elapsed() < age + Duration::from_millis(500));
+                    if !own_voice && !cancel.load(Ordering::SeqCst) {
                         on_text(text.trim().to_string());
                     }
                 } else {
@@ -93,7 +99,7 @@ fn run(
             let _ = child.kill();
             let _ = child.wait();
             if timed_out {
-                return Err(VoiceError::Failed("The microphone did not open within 30 seconds.".to_string()));
+                return Err(VoiceError::Failed("The microphone did not open within 60 seconds.".to_string()));
             }
             return Ok(());
         }

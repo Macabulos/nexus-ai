@@ -77,7 +77,7 @@ $s.Dispose();"
 /// installed by scripts/setup-voice.ps1.
 const SPEECH_CODE: &str = r#"
 Add-Type -TypeDefinition @'
-using System; using System.IO; using System.Runtime.InteropServices;
+using System; using System.Collections.Generic; using System.IO; using System.Runtime.InteropServices;
 public static class Speech {
   const string D = "sherpa-onnx-c-api.dll";
   [StructLayout(LayoutKind.Sequential)] struct Model { public IntPtr path; public float threshold, minSilence, minSpeech; public int window; public float maxSpeech; }
@@ -87,6 +87,7 @@ public static class Speech {
   [DllImport(D)] static extern void SherpaOnnxVoiceActivityDetectorAcceptWaveform(IntPtr v, float[] x, int n);
   [DllImport(D)] static extern int SherpaOnnxVoiceActivityDetectorDetected(IntPtr v);
   [DllImport(D)] static extern void SherpaOnnxVoiceActivityDetectorReset(IntPtr v);
+  [DllImport(D)] static extern void SherpaOnnxVoiceActivityDetectorClear(IntPtr v);
   [DllImport(D)] static extern IntPtr SherpaOnnxCreateOfflineRecognizer(IntPtr config);
   [DllImport(D)] static extern IntPtr SherpaOnnxCreateOfflineStream(IntPtr r);
   [DllImport(D)] static extern void SherpaOnnxAcceptWaveformOffline(IntPtr s, int rate, float[] x, int n);
@@ -110,11 +111,9 @@ public static class Speech {
     words = SherpaOnnxCreateOfflineRecognizer(c);
     if (words == IntPtr.Zero) throw new Exception("Could not load the speech recognition model");
   }
-  public static string Text(byte[] pcm, int rate) {
-    var x = new float[pcm.Length / 2];
-    for (int i = 0; i < x.Length; i++) x[i] = BitConverter.ToInt16(pcm, i * 2) / 32768f;
+  static string Text(float[] x) {
     var s = SherpaOnnxCreateOfflineStream(words);
-    SherpaOnnxAcceptWaveformOffline(s, rate, x, x.Length);
+    SherpaOnnxAcceptWaveformOffline(s, 16000, x, x.Length);
     SherpaOnnxDecodeOfflineStream(words, s);
     var r = SherpaOnnxGetOfflineStreamResult(s);
     var p = Marshal.ReadIntPtr(r); // UTF-8 text
@@ -135,18 +134,89 @@ public static class Speech {
     vad = SherpaOnnxCreateVoiceActivityDetector(ref c, 60);
     if (vad == IntPtr.Zero) throw new Exception("Could not load silero_vad.onnx");
   }
-  // Seconds of human speech in 16-bit mono audio.
-  public static double Seconds(byte[] pcm, int rate) {
-    SherpaOnnxVoiceActivityDetectorReset(vad);
-    var x = new float[512];
-    long total = pcm.Length / 2 * 16000L / rate;
-    int windows = 0;
-    for (long at = 0; at + 512 <= total; at += 512) {
-      for (int i = 0; i < 512; i++) x[i] = BitConverter.ToInt16(pcm, (int)((at + i) * rate / 16000) * 2) / 32768f;
-      SherpaOnnxVoiceActivityDetectorAcceptWaveform(vad, x, 512);
-      windows += SherpaOnnxVoiceActivityDetectorDetected(vad);
+
+  [StructLayout(LayoutKind.Sequential)] struct Format { public short tag, channels; public int rate, bytes; public short align, bits, extra; }
+  [DllImport("winmm")] static extern int waveInOpen(out IntPtr h, int device, ref Format f, IntPtr callback, IntPtr instance, int flags);
+  [DllImport("winmm")] static extern int waveInPrepareHeader(IntPtr h, IntPtr header, int size);
+  [DllImport("winmm")] static extern int waveInAddBuffer(IntPtr h, IntPtr header, int size);
+  [DllImport("winmm")] static extern int waveInStart(IntPtr h);
+  // 30 s of 100 ms buffers: nothing is lost while the model writes a phrase. 48 is WAVEHDR on x64.
+  const int Buffers = 300, Bytes = 3200, Header = 48;
+  static IntPtr mic, headers;
+  static int buffer;
+  static readonly System.Diagnostics.Stopwatch clock = new System.Diagnostics.Stopwatch();
+  static long lastData;
+  public static void OpenMic() {
+    var f = new Format { tag = 1, channels = 1, rate = 16000, bytes = 32000, align = 2, bits = 16 };
+    int e = waveInOpen(out mic, -1, ref f, IntPtr.Zero, IntPtr.Zero, 0);
+    if (e != 0) throw new Exception("Microphone error " + e);
+    headers = Marshal.AllocHGlobal(Buffers * Header);
+    Marshal.Copy(new byte[Buffers * Header], 0, headers, Buffers * Header);
+    for (int i = 0; i < Buffers; i++) {
+      var h = headers + i * Header;
+      Marshal.WriteIntPtr(h, Marshal.AllocHGlobal(Bytes));
+      Marshal.WriteInt32(h, 8, Bytes);
+      waveInPrepareHeader(mic, h, Header);
+      waveInAddBuffer(mic, h, Header);
     }
-    return windows * 512 / 16000.0;
+    clock.Start();
+    e = waveInStart(mic);
+    if (e != 0) throw new Exception("Microphone error " + e);
+  }
+  static byte[] Read() {
+    var h = headers + buffer * Header;
+    if ((Marshal.ReadInt32(h, 24) & 1) == 0) return null; // not filled yet
+    var b = new byte[Marshal.ReadInt32(h, 12)];
+    Marshal.Copy(Marshal.ReadIntPtr(h), b, 0, b.Length);
+    waveInAddBuffer(mic, h, Header);
+    buffer = (buffer + 1) % Buffers;
+    return b;
+  }
+  static readonly List<float> pending = new List<float>(), phrase = new List<float>();
+  static bool talking;
+  static int speech, quiet;
+  static long heard, start;
+  public static float Level;
+  public static bool Lost { get { return clock.ElapsedMilliseconds - lastData > 5000; } }
+  // Milliseconds since the last phrase began.
+  public static long Age { get { return Math.Max(0, clock.ElapsedMilliseconds - start / 16); } }
+  // The next finished phrase, "" when it was only noise, null when there is none yet.
+  public static string Next(bool stopping) {
+    byte[] b;
+    while (true) {
+      while (pending.Count >= 512) {
+        var x = pending.GetRange(0, 512).ToArray();
+        pending.RemoveRange(0, 512);
+        heard += 512;
+        phrase.AddRange(x);
+        SherpaOnnxVoiceActivityDetectorAcceptWaveform(vad, x, 512);
+        if (SherpaOnnxVoiceActivityDetectorDetected(vad) != 0) { talking = true; speech++; quiet = 0; }
+        else if (talking) quiet++;
+        else if (phrase.Count > 16 * 512) phrase.RemoveRange(0, 512); // half a second before the first word
+        // 0.9 s of silence ends a phrase, so a short pause between two words does not.
+        if (talking && (quiet >= 28 || phrase.Count >= 20 * 16000)) return Finish();
+      }
+      if ((b = Read()) == null) break;
+      lastData = clock.ElapsedMilliseconds;
+      for (int i = 0; i + 1 < b.Length; i += 2) {
+        var v = BitConverter.ToInt16(b, i) / 32768f;
+        Level = Math.Max(Level, Math.Abs(v));
+        pending.Add(v);
+      }
+    }
+    return stopping && talking ? Finish() : null;
+  }
+  static string Finish() {
+    var x = phrase.ToArray();
+    // Even a short "Stop" has 0.35 s of speech; music, fans and knocks have none.
+    bool person = speech * 512 >= 0.2 * 16000;
+    start = heard - x.Length;
+    phrase.Clear();
+    talking = false;
+    speech = quiet = 0;
+    SherpaOnnxVoiceActivityDetectorClear(vad);
+    SherpaOnnxVoiceActivityDetectorReset(vad);
+    return person ? Text(x) : "";
   }
 }
 '@
@@ -155,39 +225,55 @@ public static class Speech {
 /// PowerShell script for offline dictation. Prints "READY" once the microphone is
 /// open, then "TEXT:<phrase>" after every phrase, until `stop_file` appears.
 /// With the models in `voice_dir`, sounds without a human voice are ignored and Parakeet writes
-/// the words. Windows then only finds where a phrase starts and ends.
+/// the words; "AGE:<ms since the phrase began>" comes before each TEXT. Otherwise Windows does it.
 pub fn recognize_script(stop_file: &str, voice_dir: &str) -> String {
     let stop = base64_text(stop_file);
     let voice = base64_text(voice_dir);
-    let speech = SPEECH_CODE;
+    // Without indentation: Windows limits the length of a command line.
+    let speech = SPEECH_CODE.lines().map(str::trim_start).collect::<Vec<_>>().join("\n");
     let parent = std::process::id();
     format!(
         r#"$ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
-Add-Type -AssemblyName System.Speech
 $stopFile = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('{stop}'))
 $voiceDir = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('{voice}'))
-$installed = [System.Speech.Recognition.SpeechRecognitionEngine]::InstalledRecognizers()
-if ($installed.Count -eq 0) {{ [Console]::Out.Write('NO_RECOGNIZER'); exit 3 }}
-$rec = $installed | Where-Object {{ $_.Culture.Name -like 'en-*' }} | Select-Object -First 1
-if ($rec -eq $null) {{ $rec = $installed | Select-Object -First 1 }}
 try {{
-  $speechOnly = Test-Path -LiteralPath (Join-Path $voiceDir 'silero_vad.onnx')
-  if ($speechOnly) {{
-    {speech}
-    [Speech]::Load($voiceDir)
-    $words = Test-Path -LiteralPath (Join-Path $voiceDir 'parakeet.onnx')
-    if ($words) {{ [Speech]::LoadWords($voiceDir) }}
-  }}
-  $minimum = if ($speechOnly) {{ 0.05 }} else {{ 0.3 }}
   # The microphone must never stay open after NEXUS is gone.
   $parent = [Diagnostics.Process]::GetProcessById({parent})
+  if (Test-Path -LiteralPath (Join-Path $voiceDir 'parakeet.onnx')) {{
+    {speech}
+    [Speech]::Load($voiceDir)
+    [Speech]::LoadWords($voiceDir)
+    [Speech]::OpenMic()
+    [Console]::Out.WriteLine('READY')
+    while ($true) {{
+      $stopping = Test-Path -LiteralPath $stopFile
+      $text = [Speech]::Next($stopping)
+      if ($text) {{
+        # The model does not know the name of the app.
+        $text = $text -replace '\bnote+\s?pad\b', 'Notepad'
+        # It writes a slowly spoken "open brave" as "Open. Brave".
+        if (($text -split ' ').Count -le 3) {{ $text = $text -replace '[.,!?;:]+(?=\s|$)', '' }}
+        [Console]::Out.WriteLine('AGE:' + [Speech]::Age)
+        [Console]::Out.WriteLine('TEXT:' + $text)
+        continue
+      }}
+      if ($stopping -or $parent.HasExited -or [Speech]::Lost) {{ break }}
+      Start-Sleep -Milliseconds 50
+    }}
+    if ([Speech]::Level -eq 0) {{ [Console]::Out.Write('MIC_SILENT'); exit 5 }}
+    exit 0
+  }}
+  # Without the models: Windows Speech Recognition.
+  Add-Type -AssemblyName System.Speech
+  $installed = [System.Speech.Recognition.SpeechRecognitionEngine]::InstalledRecognizers()
+  if ($installed.Count -eq 0) {{ [Console]::Out.Write('NO_RECOGNIZER'); exit 3 }}
+  $rec = $installed | Where-Object {{ $_.Culture.Name -like 'en-*' }} | Select-Object -First 1
+  if ($rec -eq $null) {{ $rec = $installed | Select-Object -First 1 }}
   $r = New-Object System.Speech.Recognition.SpeechRecognitionEngine($rec)
   $r.LoadGrammar((New-Object System.Speech.Recognition.DictationGrammar))
   $r.SetInputToDefaultAudioDevice()
   Register-ObjectEvent $r SpeechRecognized -SourceIdentifier nexus_text
-  # Phrases that Windows itself does not understand.
-  if ($words) {{ Register-ObjectEvent $r SpeechRecognitionRejected -SourceIdentifier nexus_rejected }}
   Register-ObjectEvent $r RecognizeCompleted -SourceIdentifier nexus_done
   $r.RecognizeAsync([System.Speech.Recognition.RecognizeMode]::Multiple)
   [Console]::Out.WriteLine('READY')
@@ -196,25 +282,12 @@ try {{
   $heard = $false
   while ($true) {{
     $done = [bool](Get-Event -SourceIdentifier nexus_done -ErrorAction SilentlyContinue)
-    foreach ($e in @(Get-Event | Where-Object {{ $_.SourceIdentifier -in 'nexus_text', 'nexus_rejected' }})) {{
+    foreach ($e in @(Get-Event -SourceIdentifier nexus_text -ErrorAction SilentlyContinue)) {{
       Remove-Event -EventIdentifier $e.EventIdentifier
       $result = $e.SourceEventArgs.Result
       $heard = $true
-      if ($speechOnly) {{
-        $pcm = New-Object IO.MemoryStream
-        $result.Audio.WriteToAudioStream($pcm)
-        # Even a short "Stop" has 0.35 s of speech; music, fans and knocks have none.
-        if ([Speech]::Seconds($pcm.ToArray(), $result.Audio.Format.SamplesPerSecond) -lt 0.2) {{ continue }}
-        if ($words) {{
-          $text = [Speech]::Text($pcm.ToArray(), $result.Audio.Format.SamplesPerSecond)
-          # The model does not know the name of the app.
-          $text = $text -replace '\bnote+\s?pad\b', 'Notepad'
-          if ($text) {{ [Console]::Out.WriteLine('TEXT:' + $text) }}
-          continue
-        }}
-      }}
-      # Without the speech model, noise is only recognizable by a low confidence. Accents score low too.
-      if ($result.Confidence -ge $minimum) {{ [Console]::Out.WriteLine('TEXT:' + $result.Text) }}
+      # Background noise comes back as words with a very low confidence.
+      if ($result.Confidence -ge 0.3) {{ [Console]::Out.WriteLine('TEXT:' + $result.Text) }}
     }}
     if ($done -or $parent.HasExited) {{ break }}
     $level = [Math]::Max($level, $r.AudioLevel)

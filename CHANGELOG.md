@@ -19,6 +19,8 @@ All notable changes to NEXUS are recorded here. The format follows
 - Voice is hands-free: click the microphone once and every phrase is recognized until you click it
   again. Before, releasing the button discarded what was said. "Listening" now appears only when the
   microphone is open, NEXUS ignores its own spoken replies, and a silent microphone is reported.
+- With the speech models installed, NEXUS records the microphone itself. Before, Windows cut phrases
+  in the middle of a word ("open brave" became "open w").
 - Browser tools now use Microsoft Edge or Brave when Google Chrome is not installed.
 - On Windows, file names such as `run.exe.` or `run.exe::$DATA` no longer get past the executable
   file block.
