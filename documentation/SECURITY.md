@@ -17,12 +17,12 @@ Every tool declares exactly one `Permission`. Before a tool runs, the engine ask
 | `system_info` | Read system and window info | low | Window list, process list, system information, `wait`, clipboard-independent queries |
 | `clipboard` | Read and change the clipboard | medium | Copy text to the clipboard, read it back |
 | `file_read` | Read files | medium | List folders, read text files, search file names |
-| `file_write` | Create and change files | high | Create folders, write text files |
+| `file_write` | Create and change files | high | Create folders, write text files, save downloads |
 | `file_delete` | Delete files | high | Delete files and folders (always asks a second confirmation) |
 | `browser_control` | Control the browser | high | Open sites, search, read pages, links, click, fill forms, press keys, screenshots, close browser |
 | `notifications` | Show notifications | low | Windows notifications |
 | `memory_write` | Remember preferences | low | Save notes and recall preferences |
-| `voice` | Use the microphone and speakers | medium | Push-to-talk recognition, spoken replies |
+| `voice` | Use the microphone and speakers | medium | Speech recognition while the microphone is switched on (off at every start), spoken replies |
 
 Each permission has one of three modes, stored in the `permissions` table and shown in
 **Security → Permissions**:
@@ -45,6 +45,7 @@ always shows a confirmation dialog before running them:
 - `delete_path` — "Delete this file or folder?" with the resolved absolute path and item type.
 - `window_action` with `action = "close"` — closing an app window.
 - `remember` — saving a preference or note.
+- `browser_download` — saving a file from the web.
 - `browser_type` when the action looks like a submit (Enter key or a submit control).
 - `launch_app` when explicitly launched outside the built-in list (custom .exe path).
 
@@ -89,6 +90,9 @@ folders) are never in the allowed roots.
 - **Allowlist only** mode (Security → Browser access, off by default): when on, `browser_open`
   and `browser_search` refuse any site whose host is not in the domain allowlist. Domains can be
   added/removed in the Security page.
+- `browser_download` needs the `file_write` permission, is blocked when `browser_control` is denied,
+  checks the domain allowlist on every redirect, never replaces a file, refuses executable types and
+  marks the file as coming from the internet (Windows).
 - Submitting forms asks for confirmation. Typing verifies the field contains the text afterwards.
 - NEXUS closes the browser it launched when the app exits or when the user presses "Close NEXUS
   browser".

@@ -55,7 +55,6 @@ export default function SettingsView({
   // Voice form
   const [voiceReplies, setVoiceReplies] = useState(appSettings.voice_replies);
   const [voiceRate, setVoiceRate] = useState(appSettings.voice_rate);
-  const [voiceTimeout, setVoiceTimeout] = useState(String(appSettings.voice_timeout_secs));
   const [savingVoice, setSavingVoice] = useState(false);
   const [testingVoice, setTestingVoice] = useState(false);
 
@@ -75,7 +74,6 @@ export default function SettingsView({
   useEffect(() => {
     setVoiceReplies(appSettings.voice_replies);
     setVoiceRate(appSettings.voice_rate);
-    setVoiceTimeout(String(appSettings.voice_timeout_secs));
   }, [appSettings]);
 
   const selectedPreset = provider.presets.find((p) => p.id === preset);
@@ -134,11 +132,9 @@ export default function SettingsView({
   const saveVoice = async () => {
     setSavingVoice(true);
     try {
-      const parsed = Math.max(3, Math.min(30, Math.round(Number(voiceTimeout) || appSettings.voice_timeout_secs || 8)));
       const saved = await api.saveAppSettings({
         voice_replies: voiceReplies,
         voice_rate: Math.max(-10, Math.min(10, Math.round(voiceRate))),
-        voice_timeout_secs: parsed,
       });
       onAppSettings(saved);
       notify('success', 'Voice settings saved.');
@@ -403,22 +399,6 @@ export default function SettingsView({
                 value={voiceRate}
                 onChange={(e) => setVoiceRate(Number(e.target.value))}
                 aria-label="Speech rate"
-              />
-            </div>
-
-            <div className="setting-row">
-              <div>
-                <strong>Listen time</strong>
-                <span>Seconds NEXUS listens after you press the microphone button (3–30 s).</span>
-              </div>
-              <input
-                className="input input-num"
-                type="number"
-                min={3}
-                max={30}
-                value={voiceTimeout}
-                onChange={(e) => setVoiceTimeout(e.target.value)}
-                aria-label="Listen time in seconds"
               />
             </div>
           </div>

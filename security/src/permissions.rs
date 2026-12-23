@@ -102,7 +102,7 @@ impl Permission {
             Permission::SystemInfo => "List open windows, running processes and system details.",
             Permission::Clipboard => "Copy text to the clipboard and read it.",
             Permission::FileRead => "List folders and read text files.",
-            Permission::FileWrite => "Create folders and write text files.",
+            Permission::FileWrite => "Create folders, write text files and save downloads.",
             Permission::FileDelete => "Delete files and folders. Each delete needs a new confirmation.",
             Permission::BrowserControl => "Open sites, search, read pages, click and fill forms in the NEXUS browser.",
             Permission::Notifications => "Show Windows notifications.",

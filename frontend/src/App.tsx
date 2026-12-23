@@ -51,7 +51,7 @@ const EMPTY_ACTIVITY: ActivityState = {
 
 const EMPTY_BROWSER: BrowserStatus = { active: false, browser: null, launched: false, port: null, url: null, title: null };
 const EMPTY_STATS: DbStats = { conversations: 0, messages: 0, task_runs: 0, preferences: 0, audit_entries: 0 };
-const EMPTY_SETTINGS: AppSettings = { voice_replies: false, voice_rate: 1, voice_timeout_secs: 8 };
+const EMPTY_SETTINGS: AppSettings = { voice_replies: false, voice_rate: 1 };
 
 const NAV: { id: ViewId; label: string; icon: IconName }[] = [
   { id: 'chat', label: 'Chat', icon: 'chat' },
@@ -525,7 +525,8 @@ export default function App() {
         case 'voice_state':
           setVoice((prev) => ({
             ...prev,
-            listening: ev.state === 'listening',
+            // The microphone stays on while NEXUS speaks.
+            listening: ev.state === 'listening' || (ev.state === 'speaking' && prev.listening),
             speaking: ev.state === 'speaking',
           }));
           break;

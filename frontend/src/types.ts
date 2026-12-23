@@ -89,7 +89,6 @@ export interface DbStats {
 export interface AppSettings {
   voice_replies: boolean;
   voice_rate: number;
-  voice_timeout_secs: number;
 }
 
 export type PermissionModeName = 'ask' | 'always' | 'denied';

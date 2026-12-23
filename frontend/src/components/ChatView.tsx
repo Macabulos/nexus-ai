@@ -321,19 +321,11 @@ export default function ChatView(props: Props) {
                 type="button"
                 className={`mic-btn ${voice.listening ? 'is-listening' : ''}`}
                 data-testid="mic"
-                title="Hold to talk (offline speech recognition)"
-                aria-label="Hold to talk"
+                title={voice.listening ? 'Turn the microphone off' : 'Turn the microphone on (offline speech recognition)'}
+                aria-label="Microphone"
                 aria-pressed={voice.listening}
                 disabled={emergency.active}
-                onPointerDown={(e) => {
-                  e.preventDefault();
-                  if (!voice.listening) onStartListening();
-                }}
-                onPointerUp={() => onStopListening()}
-                onPointerCancel={() => onStopListening()}
-                onPointerLeave={() => {
-                  if (voice.listening) onStopListening();
-                }}
+                onClick={() => (voice.listening ? onStopListening() : onStartListening())}
               >
                 <Icon name="mic" size={18} />
               </button>
@@ -353,7 +345,7 @@ export default function ChatView(props: Props) {
 
             {voice.listening && (
               <div className="listening-strip" data-testid="listening">
-                <span className="pulse-dot" /> Listening… speak now, then release the microphone button.
+                <span className="pulse-dot" /> Listening… just speak. Click the microphone to turn it off.
               </div>
             )}
           </div>
@@ -362,7 +354,7 @@ export default function ChatView(props: Props) {
             <span>
               <Icon name="shield" size={12} /> You stay in control: every sensitive step needs your approval.
             </span>
-            <span className="composer-foot-right">{voice.listening ? 'Release to finish' : busy ? phase.message : 'Ready'}</span>
+            <span className="composer-foot-right">{busy ? phase.message : voice.listening ? 'Listening' : 'Ready'}</span>
           </div>
         </div>
       </section>

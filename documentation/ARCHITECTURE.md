@@ -18,8 +18,8 @@ registry whether the plan came from the offline planner or from a language model
 | `windows` | `nexus-windows` | Windows integration used by tools: app resolver and allowlisted launch, file helpers, process list, system information, tray notification, shell open. |
 | `vision` | `nexus-vision` | Vision service: UI Automation search/click/set-text/focused value, OCR through Windows `Windows.Media.Ocr`, screen-difference change detection, screenshot + OCR. |
 | `browser` | `nexus-browser` | `BrowserManager`: launches Chrome or Edge with a dedicated profile and DevTools port, CDP client over WebSocket, page navigation, text/links, click, type with verification, keys, wait, screenshot, status, close; DuckDuckGo Lite search helper. |
-| `voice` | `nexus-voice` | `VoiceService`: interruptible text-to-speech and push-to-talk recognition through Windows `System.Speech` using hidden PowerShell helper scripts. Emits voice state, transcripts, info and error events. |
-| `automation` | `nexus-automation` | The 39 concrete tools and `build_registry(vision, browser)`. Each tool declares its permission, optional confirmation and argument schema. |
+| `voice` | `nexus-voice` | `VoiceService`: interruptible text-to-speech and continuous speech recognition through Windows `System.Speech` using hidden PowerShell helper scripts. Emits voice state, transcripts, info and error events. |
+| `automation` | `nexus-automation` | The 40 concrete tools and `build_registry(vision, browser)`. Each tool declares its permission, optional confirmation and argument schema. |
 | `desktop` | `nexus-desktop` (bin `nexus`) | Tauri v2 application: state, 45 commands, UI approval handler, global emergency hotkey, window lifecycle, graceful shutdown. |
 | `tests` | `nexus-tests` | Live integration tests (engine pipeline, files, screenshot, emergency stop, clipboard, OCR, Notepad UI Automation). |
 | frontend | — | React 18 + TypeScript + Vite single-page UI embedded into the binary via `frontend/dist`. |

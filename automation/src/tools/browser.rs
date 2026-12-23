@@ -4,7 +4,7 @@ use super::{browser_failure, invalid, opt_bool, opt_str, opt_u64, req_str, schem
 use async_trait::async_trait;
 use nexus_browser::BrowserError;
 use nexus_core::{ConfirmRequest, Tool, ToolContext, ToolOutcome, ToolSpec};
-use nexus_security::Permission;
+use nexus_security::{Gate, Permission};
 use serde_json::{json, Value};
 use std::sync::Arc;
 
@@ -456,6 +456,75 @@ impl Tool for BrowserScreenshotTool {
                 ToolOutcome::verified(summary).with_image(image)
             }
             Err(e) => browser_failure(e),
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// browser_download
+// ---------------------------------------------------------------------------
+
+pub struct BrowserDownloadTool;
+
+#[async_trait]
+impl Tool for BrowserDownloadTool {
+    fn spec(&self) -> ToolSpec {
+        spec(
+            "browser_download",
+            "Download a file (100 MB at most) from a direct http/https link into Desktop, Documents, Downloads or the NEXUS workspace. Executable file types are blocked and existing files are never replaced. Browser sign-ins are not used. Always asks the user for confirmation first.",
+            schema(
+                json!({
+                    "url": {"type": "string"},
+                    "path": {"type": "string", "description": "Target file or folder (default {downloads}). A folder keeps the file name from the URL."}
+                }),
+                &["url"],
+            ),
+        )
+    }
+    fn permission(&self) -> Permission {
+        Permission::FileWrite
+    }
+    fn confirm(&self, args: &Value) -> Option<ConfirmRequest> {
+        let url = args.get("url").and_then(|v| v.as_str()).unwrap_or("");
+        let path = opt_str(args, "path").unwrap_or_else(|| "{downloads}".to_string());
+        Some(ConfirmRequest {
+            title: "Download this file?".to_string(),
+            detail: format!("NEXUS will download \"{}\" to \"{}\".", short(url, 200), short(&path, 120)),
+        })
+    }
+    async fn execute(&self, args: Value, ctx: &ToolContext) -> ToolOutcome {
+        // The engine checked FileWrite; a denied browser must block downloads too.
+        if let Gate::Blocked(reason) = ctx.security.check(Permission::BrowserControl) {
+            return invalid(reason);
+        }
+        let raw = match req_str(&args, "url") {
+            Ok(v) => v,
+            Err(e) => return invalid(e),
+        };
+        let url = match ctx.security.check_url(&raw) {
+            Ok(u) => u,
+            Err(e) => return invalid(e),
+        };
+        let mut path = opt_str(&args, "path").unwrap_or_else(|| "{downloads}".to_string());
+        if path.ends_with(['}', '/', '\\']) || ctx.security.expand_path(&path).is_dir() {
+            path = format!("{path}/{}", nexus_browser::file_name_from_url(&url));
+        }
+        let target = match ctx.security.validate_write(&path) {
+            Ok(p) => p,
+            Err(e) => return invalid(e),
+        };
+        if target.exists() {
+            return invalid(format!("{} already exists. Choose another file name.", target.display()));
+        }
+        let security = ctx.security.clone();
+        let bytes = match nexus_browser::download(&url, &target, move |u| security.check_url(u)).await {
+            Ok(n) => n,
+            Err(e) => return browser_failure(e),
+        };
+        match std::fs::metadata(&target) {
+            Ok(m) if m.len() == bytes => ToolOutcome::verified(format!("Downloaded {bytes} bytes to {}.", target.display()))
+                .with_data(json!({"url": url, "path": target.to_string_lossy(), "bytes": bytes})),
+            _ => ToolOutcome::failure(format!("The download to {} could not be verified.", target.display()), false),
         }
     }
 }

@@ -10,8 +10,8 @@ use nexus_core::ToolRegistry;
 use nexus_vision::VisionService;
 use std::sync::Arc;
 use tools::browser::{
-    BrowserClickTool, BrowserCloseTool, BrowserLinksTool, BrowserOpenTool, BrowserPressTool, BrowserReadTool,
-    BrowserScreenshotTool, BrowserSearchTool, BrowserTypeTool, BrowserWaitTool,
+    BrowserClickTool, BrowserCloseTool, BrowserDownloadTool, BrowserLinksTool, BrowserOpenTool, BrowserPressTool,
+    BrowserReadTool, BrowserScreenshotTool, BrowserSearchTool, BrowserTypeTool, BrowserWaitTool,
 };
 use tools::files::{CreateFolderTool, DeletePathTool, ListFilesTool, ReadFileTool, SearchFilesTool, WriteFileTool};
 use tools::input::{ClickTool, PressKeysTool, ScrollTool, TypeTextTool};
@@ -80,6 +80,7 @@ pub fn build_registry(vision: Arc<VisionService>, browser: Arc<BrowserManager>) 
     registry.register(Arc::new(BrowserPressTool { deps: deps.clone() }));
     registry.register(Arc::new(BrowserWaitTool { deps: deps.clone() }));
     registry.register(Arc::new(BrowserScreenshotTool { deps: deps.clone() }));
+    registry.register(Arc::new(BrowserDownloadTool));
     registry.register(Arc::new(BrowserCloseTool { deps }));
 
     // Files.

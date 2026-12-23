@@ -1,4 +1,4 @@
-//! Live browser automation test: starts headless Chrome against a local test
+//! Live browser automation test: starts headless Chrome or Edge against a local test
 //! site and drives it through the real DevTools Protocol.
 
 use nexus_browser::BrowserManager;
@@ -48,7 +48,7 @@ async fn headless_browser_navigates_clicks_and_types() {
 
     // Open the first page.
     let info = manager
-        .open(&format!("{base}/"), Some("chrome"), true)
+        .open(&format!("{base}/"), None, true)
         .await
         .expect("browser opens the local page");
     assert!(info.title.contains("Nexus Test Home"), "{info:?}");
@@ -56,7 +56,7 @@ async fn headless_browser_navigates_clicks_and_types() {
 
     let status = manager.status().await;
     assert!(status.active && status.launched, "{status:?}");
-    assert_eq!(status.browser.as_deref(), Some("Google Chrome"));
+    assert!(status.browser.is_some(), "{status:?}");
     assert!(status.port.is_some());
 
     // Read text and links.

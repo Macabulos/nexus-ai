@@ -6,13 +6,11 @@ pub mod ps;
 pub mod stt;
 pub mod tts;
 
-pub use stt::recognize_once;
 pub use tts::Speaker;
 
 use nexus_core::{AgentEvent, EventBus};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
-use std::time::Duration;
 
 #[derive(Debug, thiserror::Error)]
 pub enum VoiceError {
@@ -29,22 +27,36 @@ pub struct VoiceService {
     events: EventBus,
     speaker: Speaker,
     listening: AtomicBool,
-    cancel_listen: Arc<AtomicBool>,
+    /// True while the microphone is really open.
+    mic_open: Arc<AtomicBool>,
+    stop_listen: AtomicBool,
+    cancel_listen: AtomicBool,
 }
 
 impl VoiceService {
     pub fn new(events: EventBus) -> Arc<Self> {
         let ev = events.clone();
+        let mic_open = Arc::new(AtomicBool::new(false));
+        let mic = mic_open.clone();
         let on_change: Arc<dyn Fn(bool) + Send + Sync> = Arc::new(move |speaking: bool| {
             ev.emit(AgentEvent::VoiceState {
-                state: if speaking { "speaking".to_string() } else { "idle".to_string() },
+                state: if speaking {
+                    "speaking"
+                } else if mic.load(Ordering::SeqCst) {
+                    "listening"
+                } else {
+                    "idle"
+                }
+                .to_string(),
             });
         });
         Arc::new(Self {
             events,
             speaker: Speaker::new(on_change),
             listening: AtomicBool::new(false),
-            cancel_listen: Arc::new(AtomicBool::new(false)),
+            mic_open,
+            stop_listen: AtomicBool::new(false),
+            cancel_listen: AtomicBool::new(false),
         })
     }
 
@@ -66,39 +78,42 @@ impl VoiceService {
         self.listening.load(Ordering::SeqCst)
     }
 
-    /// Start listening for one phrase. The result arrives as a `Transcript`
+    /// Listen until `stop_listening`. The "listening" state is sent when the
+    /// microphone is really open, and every phrase arrives as a `Transcript`
     /// event. Returns false when listening is already active.
-    pub fn start_listening(self: &Arc<Self>, timeout_secs: u64) -> bool {
+    pub fn start_listening(self: &Arc<Self>) -> bool {
         if self.listening.swap(true, Ordering::SeqCst) {
             return false;
         }
+        self.stop_listen.store(false, Ordering::SeqCst);
         self.cancel_listen.store(false, Ordering::SeqCst);
-        self.events.emit(AgentEvent::VoiceState {
-            state: "listening".to_string(),
+        self.events.emit(AgentEvent::Info {
+            message: "Opening the microphone. Speak when you see \"Listening\".".to_string(),
         });
         let this = self.clone();
         // Plain thread: Tauri sync commands run outside a Tokio runtime, so spawn_blocking would panic (and abort).
         std::thread::spawn(move || {
-            let cancel = this.cancel_listen.clone();
-            let result = stt::recognize_once(Duration::from_secs(timeout_secs.clamp(3, 30)), Some(&cancel));
+            let result = stt::listen(
+                &this.stop_listen,
+                &this.cancel_listen,
+                // NEXUS must not take its own spoken replies as commands.
+                || this.is_speaking(),
+                || {
+                    this.mic_open.store(true, Ordering::SeqCst);
+                    this.events.emit(AgentEvent::VoiceState {
+                        state: "listening".to_string(),
+                    });
+                },
+                |text| {
+                    this.events.emit(AgentEvent::Transcript { text, is_final: true });
+                },
+            );
+            this.mic_open.store(false, Ordering::SeqCst);
             this.listening.store(false, Ordering::SeqCst);
-            match result {
-                Ok(Some(text)) => {
-                    this.events.emit(AgentEvent::Transcript {
-                        text,
-                        is_final: true,
-                    });
-                }
-                Ok(None) => {
-                    this.events.emit(AgentEvent::Info {
-                        message: "No speech was recognized. Try again and speak clearly.".to_string(),
-                    });
-                }
-                Err(e) => {
-                    this.events.emit(AgentEvent::Error {
-                        message: e.to_string(),
-                    });
-                }
+            if let Err(e) = result {
+                this.events.emit(AgentEvent::Error {
+                    message: e.to_string(),
+                });
             }
             this.events.emit(AgentEvent::VoiceState {
                 state: "idle".to_string(),
@@ -107,8 +122,13 @@ impl VoiceService {
         true
     }
 
-    /// Stop listening (cancels the current recognition).
+    /// Close the microphone after the phrase being spoken.
     pub fn stop_listening(&self) {
+        self.stop_listen.store(true, Ordering::SeqCst);
+    }
+
+    /// Stop listening and throw away what was said (emergency stop, exit).
+    pub fn cancel_listening(&self) {
         self.cancel_listen.store(true, Ordering::SeqCst);
     }
 }
@@ -140,11 +160,32 @@ mod tests {
 
     #[test]
     fn recognize_script_uses_installed_recognizer() {
-        let script = recognize_script(8);
+        let script = recognize_script("C:/x/it's stop");
         assert!(script.contains("InstalledRecognizers"));
         assert!(script.contains("DictationGrammar"));
-        assert!(script.contains("FromSeconds(8)"));
+        assert!(script.contains(&format!("GetProcessById({})", std::process::id())));
         assert!(script.contains("NO_RECOGNIZER"));
+        assert!(!script.contains("it's stop"), "the path must be encoded");
+    }
+
+    /// Needs a microphone: `cargo test -p nexus-voice -- --ignored --nocapture`, then speak.
+    #[test]
+    #[ignore = "listens to the real microphone"]
+    fn microphone_hears_phrases_without_a_button() {
+        let (stop, cancel) = (AtomicBool::new(false), AtomicBool::new(false));
+        let mut heard = Vec::new();
+        std::thread::scope(|s| {
+            let on_ready = || {
+                println!("LISTENING");
+                s.spawn(|| {
+                    std::thread::sleep(std::time::Duration::from_secs(15));
+                    stop.store(true, Ordering::SeqCst);
+                });
+            };
+            stt::listen(&stop, &cancel, || false, on_ready, |t| heard.push(t)).unwrap();
+        });
+        println!("heard: {heard:?}");
+        assert!(!heard.is_empty());
     }
 
     #[test]

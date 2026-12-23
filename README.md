@@ -39,10 +39,10 @@ and a red STOP button (plus the global hotkey **Ctrl+Alt+Shift+X**) halts the ag
 | **Task engine** | Turns a request into a multi-step plan, executes each step through a permission gate, verifies the result, retries safely, recovers with a second plan when a step fails, and never claims success without verification. |
 | **Computer control** | Launch/focus/minimize/maximize/close allowlisted apps, keyboard and Unicode text input, mouse click/scroll, UI Automation element search/click/typing, screen capture, window change detection, clipboard, notifications. |
 | **Screen understanding** | UI Automation tree search (buttons, edits, links by name/role/window) and Windows OCR on real screenshots. |
-| **Browser automation** | Opens sites in Chrome or Edge with a separate NEXUS profile, reads page text, lists links, clicks by text or CSS selector, types into fields, presses keys, waits for content, takes PNG screenshots, closes the browser it started. Search works offline with DuckDuckGo Lite. |
+| **Browser automation** | Opens sites in Chrome or Edge with a separate NEXUS profile, reads page text, lists links, clicks by text or CSS selector, types into fields, presses keys, waits for content, takes PNG screenshots, downloads files from direct links (100 MB at most, always asks first), closes the browser it started. Search works offline with DuckDuckGo Lite. |
 | **Files** | List, search, read, write (with read-back verification), create folders, delete. All paths are confined to your Desktop, Documents, Downloads, Pictures/Videos/Music (read) and NEXUS workspace. Deletes always need a confirmation. |
 | **AI, provider-independent** | Offline command planner by default. Online: Claude (native API), OpenAI, Google Gemini, Mistral, DeepSeek, xAI, Together, OpenRouter, Groq. Local: LM Studio, Ollama, llama.cpp. Plus any custom OpenAI-compatible endpoint. Keys stay in your local database and are never shown again or exported. |
-| **Voice** | Push-to-talk speech recognition and spoken replies through the Windows `System.Speech` engine — works offline with no extra install. Speech can be interrupted at any time. |
+| **Voice** | Hands-free speech recognition (click the microphone once, it listens until you click again) and spoken replies through the Windows `System.Speech` engine — works offline with no extra install. Speech can be interrupted at any time. |
 | **Memory** | Local SQLite store for conversations, approved preferences, task history with per-step reports, permissions and audit log. Export to JSON, wipe conversations or everything, with typed confirmation. |
 | **Security** | 12 explicit permissions (Ask / Allow / Deny), app allowlist, optional browser domain allowlist, command and URL validation, path sandbox, confirmations for delete/close/remember, full audit trail, emergency stop and resume. |
 | **Experience** | Custom frameless desktop UI (React + TypeScript in a Tauri v2 WebView2 shell): chat, live activity panel with step-by-step verification and screen previews, approval dialogs, history explorer, memory manager, security centre, settings, toasts, boot screen and original branding. |
@@ -71,6 +71,7 @@ Offline examples that work with the built-in planner right after installing:
 - `Write a file called Notes/todo.txt on my desktop with content Buy milk`
 - `Read the file {desktop}/Notes/todo.txt`
 - `Delete the file {desktop}/Notes/todo.txt`
+- `Download https://example.com/file.pdf to my desktop`
 - `Go to example.com and read the page`, `Search the web for Rust tutorials`
 - `Remember that I prefer short answers`, `What do you remember?`
 - `Wait 5 seconds`, `What is my system info?`, `Copy hello to the clipboard`
@@ -145,6 +146,7 @@ npm --prefix desktop run build
 ```bash
 cargo test --workspace -- --test-threads=1   # 104 unit and live integration tests
 node scripts/e2e-ui.mjs                      # 48 checks driving the real desktop UI
+cargo test --release -p nexus-tests --test benchmarks -- --ignored --nocapture   # timings
 ```
 
 The live tests and the E2E script use the actual Windows desktop: they capture screenshots, run
@@ -152,11 +154,9 @@ OCR, open and close Notepad, create and delete files in a throw-away workspace, 
 browser against a local website and answer the real approval dialogs. Close any running NEXUS
 before `scripts/e2e-ui.mjs`, and do not touch the mouse or keyboard while it runs.
 
-## Not yet implemented
+## Known limits
 
-- Downloading files from the web through the browser tools (the browser can open, read, click and
-  type, but has no download tool yet).
-- Dedicated performance benchmarks (correctness is covered by the unit, live and E2E suites).
+- Downloads do not use the browser's sign-in, so files behind a login cannot be downloaded yet.
 
 ## Architecture at a glance
 
@@ -164,7 +164,7 @@ before `scripts/e2e-ui.mjs`, and do not touch the mouse or keyboard while it run
 frontend/ (React + TypeScript)  ⇄  desktop/ (Tauri shell, 45 commands, events)
                                          │
         ┌────────────────────────────────┼──────────────────────────────┐
-   core/ (task engine, planner,      automation/ (39 tools)          ai/ (providers,
+   core/ (task engine, planner,      automation/ (40 tools)          ai/ (providers,
    approval, reporting, events)           │                          presets)
         │             │                  │
    security/         memory/        windows/  computer/  vision/  browser/  voice/

@@ -1,27 +1,50 @@
 //! Offline speech recognition with Windows Speech Recognition
-//! (System.Speech). One call listens for one phrase and returns its text.
+//! (System.Speech). One call listens until it is stopped.
 
 use crate::ps::{recognize_script, spawn_powershell};
 use crate::VoiceError;
-use std::io::Read;
+use std::io::{BufRead, BufReader, Read};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
-/// Listen once for up to `timeout`. Returns:
-/// - `Ok(Some(text))` when a phrase was recognized,
-/// - `Ok(None)` when nothing was heard, or the `cancel` flag stopped it,
-/// - `Err(..)` when speech recognition is not available.
+/// Keep listening and call `on_text` after every phrase, until `stop` (finishes
+/// the current phrase) or `cancel` (drops it) is set. `on_ready` runs when the
+/// microphone is open. Phrases heard while `muted` is true, or just after, are dropped.
 ///
 /// This function blocks; call it from a worker thread.
-pub fn recognize_once(timeout: Duration, cancel: Option<&AtomicBool>) -> Result<Option<String>, VoiceError> {
-    let script = recognize_script(timeout.as_secs().clamp(3, 30));
-    let mut child = spawn_powershell(&script)?;
-    let mut stdout = child.stdout.take().ok_or_else(|| VoiceError::Failed("No output pipe.".to_string()))?;
+pub fn listen(
+    stop: &AtomicBool,
+    cancel: &AtomicBool,
+    muted: impl Fn() -> bool,
+    on_ready: impl FnOnce(),
+    on_text: impl FnMut(String),
+) -> Result<(), VoiceError> {
+    let stop_file = std::env::temp_dir().join(format!("nexus-mic-stop-{}", std::process::id()));
+    let _ = std::fs::remove_file(&stop_file);
+    let result = run(stop, cancel, muted, on_ready, on_text, &stop_file);
+    let _ = std::fs::remove_file(&stop_file);
+    result
+}
+
+fn run(
+    stop: &AtomicBool,
+    cancel: &AtomicBool,
+    muted: impl Fn() -> bool,
+    on_ready: impl FnOnce(),
+    mut on_text: impl FnMut(String),
+    stop_file: &std::path::Path,
+) -> Result<(), VoiceError> {
+    let mut child = spawn_powershell(&recognize_script(&stop_file.to_string_lossy()))?;
+    let stdout = child.stdout.take().ok_or_else(|| VoiceError::Failed("No output pipe.".to_string()))?;
     let mut stderr = child.stderr.take().ok_or_else(|| VoiceError::Failed("No error pipe.".to_string()))?;
-    let out_reader = std::thread::spawn(move || {
-        let mut s = String::new();
-        let _ = stdout.read_to_string(&mut s);
-        s
+    let (tx, lines) = mpsc::channel();
+    std::thread::spawn(move || {
+        for line in BufReader::new(stdout).lines().map_while(Result::ok) {
+            if tx.send(line).is_err() {
+                break;
+            }
+        }
     });
     let err_reader = std::thread::spawn(move || {
         let mut s = String::new();
@@ -29,39 +52,60 @@ pub fn recognize_once(timeout: Duration, cancel: Option<&AtomicBool>) -> Result<
         s
     });
 
-    let started = Instant::now();
-    let limit = timeout + Duration::from_secs(6);
-    let mut killed = false;
-    let mut status = None;
+    // Opening the microphone can take several seconds on a slow PC.
+    let mut deadline = Some(Instant::now() + Duration::from_secs(30));
+    let mut on_ready = Some(on_ready);
+    let mut muted_until = Instant::now();
+    let mut other_output = String::new();
     loop {
-        match child.try_wait() {
-            Ok(Some(st)) => {
-                status = Some(st);
-                break;
-            }
-            Ok(None) => {
-                let stop = cancel.map(|c| c.load(Ordering::SeqCst)).unwrap_or(false);
-                if stop || started.elapsed() > limit {
-                    let _ = child.kill();
-                    let _ = child.wait();
-                    killed = true;
-                    break;
+        if muted() {
+            muted_until = Instant::now() + Duration::from_millis(1500);
+        }
+        match lines.recv_timeout(Duration::from_millis(50)) {
+            Ok(line) => {
+                if line == "READY" {
+                    deadline = None;
+                    if let Some(f) = on_ready.take() {
+                        f();
+                    }
+                } else if let Some(text) = line.strip_prefix("TEXT:") {
+                    if Instant::now() >= muted_until && !cancel.load(Ordering::SeqCst) {
+                        on_text(text.trim().to_string());
+                    }
+                } else {
+                    other_output.push_str(&line);
                 }
-                std::thread::sleep(Duration::from_millis(50));
             }
-            Err(e) => return Err(VoiceError::Failed(format!("Speech recognition process failed: {e}"))),
+            Err(mpsc::RecvTimeoutError::Timeout) => {}
+            Err(mpsc::RecvTimeoutError::Disconnected) => break,
+        }
+        let timed_out = deadline.is_some_and(|d| Instant::now() > d);
+        let mut kill = cancel.load(Ordering::SeqCst) || timed_out;
+        if stop.load(Ordering::SeqCst) && !stop_file.exists() {
+            // Stopped before the microphone opened: there is nothing to finish.
+            kill |= on_ready.is_some() || std::fs::write(stop_file, "").is_err();
+        }
+        if kill {
+            let _ = child.kill();
+            let _ = child.wait();
+            if timed_out {
+                return Err(VoiceError::Failed("The microphone did not open within 30 seconds.".to_string()));
+            }
+            return Ok(());
         }
     }
-    let stdout_text = out_reader.join().unwrap_or_default();
+    let stdout_text = other_output;
     let stderr_text = err_reader.join().unwrap_or_default();
-    if killed {
-        return Ok(None);
-    }
-    let status = status.expect("status is set unless killed");
+    let status = child
+        .wait()
+        .map_err(|e| VoiceError::Failed(format!("Speech recognition process failed: {e}")))?;
     if !status.success() {
         let raw = format!("{stdout_text} {stderr_text}");
         let message = if raw.contains("NO_RECOGNIZER") {
             "Windows Speech Recognition has no recognizer installed. Add a speech language in Windows Settings > Time & language > Speech."
+                .to_string()
+        } else if raw.contains("MIC_SILENT") {
+            "The microphone sent no sound. Check that it is not muted and that the right one is the default input in Windows Settings > System > Sound."
                 .to_string()
         } else {
             let detail = raw.trim().chars().take(300).collect::<String>();
@@ -71,10 +115,8 @@ pub fn recognize_once(timeout: Duration, cancel: Option<&AtomicBool>) -> Result<
         };
         return Err(VoiceError::Failed(message));
     }
-    let text = stdout_text.trim().to_string();
-    if text.is_empty() {
-        Ok(None)
-    } else {
-        Ok(Some(text))
+    if !stop.load(Ordering::SeqCst) {
+        return Err(VoiceError::Failed("The microphone was disconnected. Click it to listen again.".to_string()));
     }
+    Ok(())
 }

@@ -73,24 +73,53 @@ $s.Dispose();"
     )
 }
 
-/// PowerShell script for offline dictation of one phrase.
-pub fn recognize_script(seconds: u64) -> String {
+/// PowerShell script for offline dictation. Prints "READY" once the microphone is
+/// open, then "TEXT:<phrase>" after every phrase, until `stop_file` appears.
+pub fn recognize_script(stop_file: &str) -> String {
+    let stop = base64_text(stop_file);
+    let parent = std::process::id();
     format!(
         r#"$ErrorActionPreference = 'Stop'
+[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
 Add-Type -AssemblyName System.Speech
+$stopFile = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('{stop}'))
 $installed = [System.Speech.Recognition.SpeechRecognitionEngine]::InstalledRecognizers()
 if ($installed.Count -eq 0) {{ [Console]::Out.Write('NO_RECOGNIZER'); exit 3 }}
 $rec = $installed | Where-Object {{ $_.Culture.Name -like 'en-*' }} | Select-Object -First 1
 if ($rec -eq $null) {{ $rec = $installed | Select-Object -First 1 }}
 try {{
+  # The microphone must never stay open after NEXUS is gone.
+  $parent = [Diagnostics.Process]::GetProcessById({parent})
   $r = New-Object System.Speech.Recognition.SpeechRecognitionEngine($rec)
   $r.LoadGrammar((New-Object System.Speech.Recognition.DictationGrammar))
   $r.SetInputToDefaultAudioDevice()
-  $result = $r.Recognize([TimeSpan]::FromSeconds({seconds}))
-  if ($result -ne $null) {{
-    [Console]::OutputEncoding = [Text.Encoding]::UTF8
-    [Console]::Out.Write($result.Text)
+  Register-ObjectEvent $r SpeechRecognized -SourceIdentifier nexus_text
+  Register-ObjectEvent $r RecognizeCompleted -SourceIdentifier nexus_done
+  $r.RecognizeAsync([System.Speech.Recognition.RecognizeMode]::Multiple)
+  [Console]::Out.WriteLine('READY')
+  $giveUp = $null
+  $level = 0
+  $heard = $false
+  while ($true) {{
+    $done = [bool](Get-Event -SourceIdentifier nexus_done -ErrorAction SilentlyContinue)
+    foreach ($e in @(Get-Event -SourceIdentifier nexus_text -ErrorAction SilentlyContinue)) {{
+      Remove-Event -EventIdentifier $e.EventIdentifier
+      $result = $e.SourceEventArgs.Result
+      # Background noise comes back as words with a very low confidence.
+      if ($result.Confidence -ge 0.3) {{ $heard = $true; [Console]::Out.WriteLine('TEXT:' + $result.Text) }}
+    }}
+    if ($done -or $parent.HasExited) {{ break }}
+    $level = [Math]::Max($level, $r.AudioLevel)
+    if ($giveUp -eq $null) {{
+      if (Test-Path -LiteralPath $stopFile) {{
+        # Finishes the phrase being spoken before it stops.
+        $r.RecognizeAsyncStop()
+        $giveUp = (Get-Date).AddSeconds(4)
+      }}
+    }} elseif ((Get-Date) -gt $giveUp) {{ break }}
+    Start-Sleep -Milliseconds 100
   }}
+  if (-not $heard -and $level -eq 0) {{ [Console]::Out.Write('MIC_SILENT'); exit 5 }}
 }} catch {{
   [Console]::Out.Write('ERROR:' + $_.Exception.Message)
   exit 4

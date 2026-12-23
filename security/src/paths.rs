@@ -241,6 +241,11 @@ pub fn validate_write(raw: &str, roots: &PathRoots) -> Result<PathBuf, String> {
     if target.is_dir() {
         return Err(format!("This path is a folder, not a file: {}", target.display()));
     }
+    // Windows drops trailing dots/spaces and treats ':' as a stream, so "run.exe." would create run.exe.
+    let name = target.file_name().map(|n| n.to_string_lossy()).unwrap_or_default();
+    if cfg!(windows) && (name.ends_with(['.', ' ']) || name.contains(':')) {
+        return Err(format!("This file name is not allowed on Windows: {name}"));
+    }
     let ext = target
         .extension()
         .and_then(|e| e.to_str())

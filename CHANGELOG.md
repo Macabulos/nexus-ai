@@ -3,6 +3,22 @@
 All notable changes to NEXUS are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses semantic versioning.
 
+## [Unreleased]
+
+### Added
+
+- `browser_download` tool and the offline command "download <link> to my desktop".
+- Benchmarks for the offline planner, path validation and audit log.
+
+### Fixed
+
+- Voice is hands-free: click the microphone once and every phrase is recognized until you click it
+  again. Before, releasing the button discarded what was said. "Listening" now appears only when the
+  microphone is open, NEXUS ignores its own spoken replies, and a silent microphone is reported.
+- Browser tools now use Microsoft Edge or Brave when Google Chrome is not installed.
+- On Windows, file names such as `run.exe.` or `run.exe::$DATA` no longer get past the executable
+  file block.
+
 ## [0.1.0] — 2026-12-18
 
 First complete release of NEXUS AI ("Your Personal AI Computer Assistant") for Windows.

@@ -277,6 +277,9 @@ static RE_RECALL: LazyLock<Regex> = LazyLock::new(|| {
 static RE_BROWSE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)^(?:go\s+to|visit|navigate\s+to|browse\s+to|browse|open\s+(?:the\s+)?(?:website|web\s+site|site|page|url))\s+(.+)$").unwrap()
 });
+static RE_DOWNLOAD: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)^download\s+(?:the\s+)?(?:file\s+)?(?:from\s+)?(\S+)(?:\s+(?:to|on|in|into)\s+(?:my\s+|the\s+)?(desktop|documents?|downloads?|workspace)(?:\s+folder)?)?$").unwrap()
+});
 static RE_SEARCH: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)^(?:search(?:\s+the\s+web)?(?:\s+online)?\s+for|search|google|look\s+up|find\s+online)\s+(.+)$").unwrap()
 });
@@ -711,6 +714,15 @@ fn clause_to_step(raw: &str) -> Option<PlanStep> {
             "browser_open",
             json!({"url": url}),
             format!("Open {url} in the browser"),
+        ));
+    }
+    if let Some(c) = RE_DOWNLOAD.captures(&clause) {
+        let url = extract_url(&c[1])?;
+        let folder = folder_token(Some(c.get(2).map_or("downloads", |m| m.as_str())));
+        return Some(PlanStep::new(
+            "browser_download",
+            json!({"url": url, "path": folder}),
+            format!("Download {url}"),
         ));
     }
     if let Some(c) = RE_SEARCH.captures(&clause) {

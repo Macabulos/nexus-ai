@@ -25,8 +25,6 @@ pub struct AppSettings {
     pub voice_replies: bool,
     /// Speech rate from -10 (slow) to 10 (fast).
     pub voice_rate: i32,
-    /// How long one push-to-talk press listens, in seconds.
-    pub voice_timeout_secs: u64,
 }
 
 impl Default for AppSettings {
@@ -34,7 +32,6 @@ impl Default for AppSettings {
         Self {
             voice_replies: false,
             voice_rate: 1,
-            voice_timeout_secs: 8,
         }
     }
 }
@@ -42,7 +39,6 @@ impl Default for AppSettings {
 impl AppSettings {
     pub fn normalized(mut self) -> Self {
         self.voice_rate = self.voice_rate.clamp(-10, 10);
-        self.voice_timeout_secs = self.voice_timeout_secs.clamp(3, 30);
         self
     }
 }
@@ -226,7 +222,7 @@ impl AppState {
         let _ = self.engine.cancel_current();
         self.approvals.cancel_all();
         self.voice.stop_speaking();
-        self.voice.stop_listening();
+        self.voice.cancel_listening();
         self.security.emergency_stop(reason);
         self.events.emit(AgentEvent::EmergencyStop {
             active: true,
@@ -253,7 +249,7 @@ impl AppState {
     /// Stop background work when the app exits.
     pub fn shutdown(&self) {
         self.voice.stop_speaking();
-        self.voice.stop_listening();
+        self.voice.cancel_listening();
         let _ = self.engine.cancel_current();
         self.approvals.cancel_all();
     }

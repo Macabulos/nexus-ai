@@ -645,8 +645,8 @@ pub fn save_app_settings(state: State<'_, Arc<AppState>>, settings: AppSettings)
         Some("app"),
         "ok",
         Some(&format!(
-            "speak replies: {}, rate: {}, listen: {}s",
-            normalized.voice_replies, normalized.voice_rate, normalized.voice_timeout_secs
+            "speak replies: {}, rate: {}",
+            normalized.voice_replies, normalized.voice_rate
         )),
     );
     Ok(normalized)
@@ -658,14 +658,13 @@ pub fn voice_status(state: State<'_, Arc<AppState>>) -> VoiceView {
 }
 
 #[tauri::command]
-pub fn start_listening(state: State<'_, Arc<AppState>>, timeout_secs: Option<u64>) -> Result<bool, String> {
+pub fn start_listening(state: State<'_, Arc<AppState>>) -> Result<bool, String> {
     let st = state.inner();
     if st.security.permission_mode(Permission::Voice) == PermissionMode::Denied {
         return Err("Voice is denied in Security settings.".to_string());
     }
-    let timeout = timeout_secs.unwrap_or_else(|| st.app_settings().voice_timeout_secs);
-    st.security.audit("user", "voice.listen", None, "ok", Some("push-to-talk pressed"));
-    Ok(st.voice.start_listening(timeout))
+    st.security.audit("user", "voice.listen", None, "ok", Some("microphone turned on"));
+    Ok(st.voice.start_listening())
 }
 
 #[tauri::command]

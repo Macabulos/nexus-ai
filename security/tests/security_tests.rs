@@ -186,6 +186,10 @@ fn file_policy_read_write_delete() {
     assert!(err.contains("executable"), "{err}");
     assert!(mgr.validate_write("{desktop}/run.exe").is_err());
     assert!(mgr.validate_write("{desktop}/script.ps1").is_err());
+    #[cfg(windows)]
+    for name in ["run.exe.", "\"{desktop}/run.exe \"", "run.exe::$DATA", "a.txt:b"] {
+        assert!(mgr.validate_write(name).is_err(), "{name}");
+    }
     // App-data outside the workspace and system folders are protected.
     assert!(mgr.validate_write("{home}/AppData/NEXUS AI/config.txt").is_err());
     #[cfg(windows)]

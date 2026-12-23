@@ -212,6 +212,13 @@ fn folders_and_files() {
     assert_eq!(s(&step.args["path"]), "{downloads}/todo.md");
     assert_eq!(s(&step.args["content"]), "");
 
+    let step = only_step("download https://example.com/a.pdf to my desktop");
+    assert_eq!(step.tool, "browser_download");
+    assert_eq!(s(&step.args["url"]), "https://example.com/a.pdf");
+    assert_eq!(s(&step.args["path"]), "{desktop}");
+    assert_eq!(s(&only_step("Download example.com/a.pdf").args["path"]), "{downloads}");
+    assert!(plan_offline("download the latest report").is_none());
+
     let step = only_step("read the file notes.txt");
     assert_eq!(step.tool, "read_file");
     assert_eq!(s(&step.args["path"]), "{documents}/notes.txt");

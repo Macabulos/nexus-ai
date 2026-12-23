@@ -6,7 +6,10 @@
 //! Every action is checked against the page state where possible.
 
 pub mod cdp;
+mod download;
 pub mod session;
+
+pub use download::{download, file_name_from_url};
 
 use nexus_core::ToolImage;
 use serde::{Deserialize, Serialize};
@@ -119,9 +122,15 @@ impl BrowserManager {
         };
         if !alive {
             *guard = None;
+            let kind = kind.unwrap_or_else(|| {
+                ["chrome", "msedge", "brave"]
+                    .into_iter()
+                    .find(|k| nexus_windows::browser_executable(k).is_ok())
+                    .unwrap_or("chrome")
+            });
             let session = session::launch_session(
                 &self.profile_root,
-                kind.unwrap_or("chrome"),
+                kind,
                 headless,
                 None,
                 Duration::from_secs(20),
