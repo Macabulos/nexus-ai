@@ -2,6 +2,7 @@
 //! engines built into Windows, plus a small state machine that reports
 //! listening/speaking state through the event bus.
 
+mod commands;
 pub mod ps;
 pub mod stt;
 pub mod tts;
@@ -110,7 +111,7 @@ impl VoiceService {
                     });
                 },
                 |text| {
-                    this.events.emit(AgentEvent::Transcript { text, is_final: true });
+                    this.events.emit(AgentEvent::Transcript { text: commands::correct(text), is_final: true });
                 },
             );
             this.mic_open.store(false, Ordering::SeqCst);

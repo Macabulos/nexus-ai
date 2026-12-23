@@ -7,8 +7,8 @@ All notable changes to NEXUS are recorded here. The format follows
 
 ### Added
 
-- Offline Parakeet speech recognition for the microphone, which also ignores sounds without a human
-  voice (`scripts/setup-voice.ps1`).
+- Offline Whisper speech recognition for the microphone, which also ignores sounds without a human
+  voice (`scripts/setup-voice.ps1`). Near misses such as "open wave" become the closest known command.
 - Small local Qwen3 0.6B model that NEXUS starts itself (`scripts/setup-qwen.ps1`): it answers
   questions while the offline planner runs commands.
 - `browser_download` tool and the offline command "download <link> to my desktop".

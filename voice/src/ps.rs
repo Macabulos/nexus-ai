@@ -73,7 +73,7 @@ $s.Dispose();"
     )
 }
 
-/// Finds human speech in recorded audio (Silero) and writes it down (NVIDIA Parakeet). The models are
+/// Finds human speech in recorded audio (Silero) and writes it down (OpenAI Whisper). The models are
 /// installed by scripts/setup-voice.ps1.
 const SPEECH_CODE: &str = r#"
 Add-Type -TypeDefinition @'
@@ -104,8 +104,12 @@ public static class Speech {
     Marshal.WriteInt32(c, 4, 80);
     Marshal.WriteInt32(c, 112, 3); // threads
     Action<int, string> set = (at, s) => Marshal.WriteIntPtr(c, at, Marshal.StringToHGlobalAnsi(s));
-    set(40, Path.Combine(dir, "parakeet.onnx"));
-    set(104, Path.Combine(dir, "tokens.txt"));
+    set(48, Path.Combine(dir, "whisper-encoder.onnx"));
+    set(56, Path.Combine(dir, "whisper-decoder.onnx"));
+    set(64, "en");
+    set(72, "transcribe");
+    Marshal.WriteInt32(c, 80, -1); // default padding
+    set(104, Path.Combine(dir, "whisper-tokens.txt"));
     set(120, "cpu");
     set(544, "greedy_search");
     words = SherpaOnnxCreateOfflineRecognizer(c);
@@ -224,7 +228,7 @@ public static class Speech {
 
 /// PowerShell script for offline dictation. Prints "READY" once the microphone is
 /// open, then "TEXT:<phrase>" after every phrase, until `stop_file` appears.
-/// With the models in `voice_dir`, sounds without a human voice are ignored and Parakeet writes
+/// With the models in `voice_dir`, sounds without a human voice are ignored and Whisper writes
 /// the words; "AGE:<ms since the phrase began>" comes before each TEXT. Otherwise Windows does it.
 pub fn recognize_script(stop_file: &str, voice_dir: &str) -> String {
     let stop = base64_text(stop_file);
@@ -240,7 +244,7 @@ $voiceDir = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('{voice}
 try {{
   # The microphone must never stay open after NEXUS is gone.
   $parent = [Diagnostics.Process]::GetProcessById({parent})
-  if (Test-Path -LiteralPath (Join-Path $voiceDir 'parakeet.onnx')) {{
+  if (Test-Path -LiteralPath (Join-Path $voiceDir 'whisper-tokens.txt')) {{
     {speech}
     [Speech]::Load($voiceDir)
     [Speech]::LoadWords($voiceDir)
@@ -250,12 +254,14 @@ try {{
       $stopping = Test-Path -LiteralPath $stopFile
       $text = [Speech]::Next($stopping)
       if ($text) {{
-        # The model does not know the name of the app.
-        $text = $text -replace '\bnote+\s?pad\b', 'Notepad'
-        # It writes a slowly spoken "open brave" as "Open. Brave".
+        # Whisper describes sounds without words like "[MUSIC]" or "(wind blowing)".
+        $text = ($text -replace '\[[^\]]*\]|\([^)]*\)', '').Trim()
+        # A slowly spoken "open brave" comes as "Open. Brave".
         if (($text -split ' ').Count -le 3) {{ $text = $text -replace '[.,!?;:]+(?=\s|$)', '' }}
-        [Console]::Out.WriteLine('AGE:' + [Speech]::Age)
-        [Console]::Out.WriteLine('TEXT:' + $text)
+        if ($text) {{
+          [Console]::Out.WriteLine('AGE:' + [Speech]::Age)
+          [Console]::Out.WriteLine('TEXT:' + $text)
+        }}
         continue
       }}
       if ($stopping -or $parent.HasExited -or [Speech]::Lost) {{ break }}
