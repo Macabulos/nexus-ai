@@ -72,6 +72,8 @@ fn main() {
             commands::get_app_settings,
             commands::save_app_settings,
             commands::voice_status,
+            commands::voice_setup_status,
+            commands::install_voice,
             commands::start_listening,
             commands::stop_listening,
             commands::test_voice,

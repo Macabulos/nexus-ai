@@ -89,11 +89,10 @@ With these offline models NEXUS understands accented English much better than Wi
 ignores music, fans, knocks and other sounds without a human voice. It accepts every person, so
 speech from a TV still counts. English only. Uses OpenAI's
 [Whisper base.en](https://github.com/openai/whisper) (MIT). Commands that it almost got right, such as
-"open wave", are matched to the closest known command. Install the models once:
+"open wave", are matched to the closest known command.
 
-```powershell
-powershell -ExecutionPolicy Bypass -File scripts\setup-voice.ps1   # about 170 MB, Windows only
-```
+Open **Settings**, find **Voice** and select **Download better voice** (about 161 MB, once, Windows only).
+Then turn the microphone off and on again.
 
 ### Small local Qwen model
 
@@ -186,7 +185,7 @@ before `scripts/e2e-ui.mjs`, and do not touch the mouse or keyboard while it run
 ## Architecture at a glance
 
 ```
-frontend/ (React + TypeScript)  ⇄  desktop/ (Tauri shell, 45 commands, events)
+frontend/ (React + TypeScript)  ⇄  desktop/ (Tauri shell, 47 commands, events)
                                          │
         ┌────────────────────────────────┼──────────────────────────────┐
    core/ (task engine, planner,      automation/ (41 tools)          ai/ (providers,

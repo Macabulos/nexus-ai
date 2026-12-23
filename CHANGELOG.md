@@ -7,6 +7,8 @@ All notable changes to NEXUS are recorded here. The format follows
 
 ### Added
 
+- **Settings → Voice → Download better voice** installs the better speech recognition with one click and shows
+  the progress. It replaces `scripts/setup-voice.ps1`.
 - Take over at any time: when the user moves the mouse or types in another app, NEXUS waits before it clicks,
   types or scrolls, and continues after a pause of 1.5 seconds (Windows).
 - `draw_on_screen` tool: circles, boxes, arrows and text above all windows, for example "circle the Save
@@ -16,7 +18,7 @@ All notable changes to NEXUS are recorded here. The format follows
 - Email by voice or text: "message John in email saying …" opens a filled-in Gmail message in the
   default browser. NEXUS never sends it.
 - Offline Whisper speech recognition for the microphone, which also ignores sounds without a human
-  voice (`scripts/setup-voice.ps1`). Near misses such as "open wave" become the closest known command.
+  voice. Near misses such as "open wave" become the closest known command.
 - Small local Qwen3 0.6B model that NEXUS starts itself (`scripts/setup-qwen.ps1`): it answers
   questions while the offline planner runs commands.
 - `browser_download` tool and the offline command "download <link> to my desktop".

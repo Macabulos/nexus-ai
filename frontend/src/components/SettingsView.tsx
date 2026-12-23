@@ -7,6 +7,7 @@ import type {
   PathsView,
   ProviderView,
   ToastKind,
+  VoiceSetup,
   VoiceView,
 } from '../types';
 
@@ -57,6 +58,30 @@ export default function SettingsView({
   const [voiceRate, setVoiceRate] = useState(appSettings.voice_rate);
   const [savingVoice, setSavingVoice] = useState(false);
   const [testingVoice, setTestingVoice] = useState(false);
+
+  const [setup, setSetup] = useState<VoiceSetup | null>(null);
+
+  // The download goes on when the user leaves this screen, so ask NEXUS instead of keeping it here.
+  const downloading = setup?.percent != null;
+  useEffect(() => {
+    const refresh = () => void api.voiceSetupStatus().then(setSetup).catch(() => undefined);
+    refresh();
+    if (!downloading) return;
+    const timer = window.setInterval(refresh, 1000);
+    return () => window.clearInterval(timer);
+  }, [downloading]);
+
+  const installVoice = () => {
+    setSetup({ installed: false, percent: 0, error: null });
+    api
+      .installVoice()
+      .then((result) => {
+        setSetup(result);
+        if (result.installed) notify('success', 'The better voice is ready. Turn the microphone off and on again.');
+        else if (result.error) notify('error', result.error);
+      })
+      .catch((err) => notify('error', errorText(err)));
+  };
 
   const [closingBrowser, setClosingBrowser] = useState(false);
 
@@ -361,13 +386,32 @@ export default function SettingsView({
             <div>
               <h3>Voice</h3>
               <p className="card-sub">
-                Click the microphone button in the chat once, then just talk (offline Windows speech recognition). Spoken replies use the Windows speech voice and
+                Click the microphone button in the chat once, then just talk (speech recognition works offline). Spoken replies use the Windows speech voice and
                 can be interrupted at any time.
               </p>
             </div>
           </div>
 
           <div className="voice-rows">
+            {setup && (
+              <div className="setting-row" data-testid="voice-setup">
+                <div>
+                  <strong>Better voice recognition</strong>
+                  <span role="status">
+                    {setup.installed
+                      ? 'Installed. It works offline and ignores sounds that are not speech.'
+                      : downloading
+                        ? `Downloading… ${setup.percent}%. You can keep using NEXUS.`
+                        : setup.error ?? 'Understands accents and ignores noise. English only. Free, about 161 MB.'}
+                  </span>
+                </div>
+                {!setup.installed && (
+                  <button className="btn primary" onClick={installVoice} disabled={downloading} data-testid="voice-install">
+                    {downloading ? `${setup.percent}%` : setup.error ? 'Try again' : 'Download better voice'}
+                  </button>
+                )}
+              </div>
+            )}
             <div className="setting-row">
               <div>
                 <strong>Speak replies aloud</strong>

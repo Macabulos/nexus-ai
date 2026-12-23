@@ -24,6 +24,7 @@ import type {
   SendResult,
   TaskDetail,
   TaskRunRecord,
+  VoiceSetup,
   VoiceView,
 } from './types';
 
@@ -79,6 +80,8 @@ export const api = {
   getAppSettings: () => invoke<AppSettings>('get_app_settings'),
   saveAppSettings: (settings: AppSettings) => invoke<AppSettings>('save_app_settings', { settings }),
   voiceStatus: () => invoke<VoiceView>('voice_status'),
+  voiceSetupStatus: () => invoke<VoiceSetup>('voice_setup_status'),
+  installVoice: () => invoke<VoiceSetup>('install_voice'),
   startListening: () => invoke<boolean>('start_listening'),
   stopListening: () => invoke<void>('stop_listening'),
   testVoice: () => invoke<void>('test_voice'),

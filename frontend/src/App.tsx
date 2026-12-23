@@ -437,10 +437,16 @@ export default function App() {
     return () => void listening.then((stop) => stop()).catch(() => undefined);
   }, [openBar]);
 
+  const voiceHintRef = useRef(false);
   const startListening = useCallback(async () => {
     if (emergencyRef.current.active) return;
     try {
       await api.startListening();
+      const setup = await api.voiceSetupStatus();
+      if (!setup.installed && setup.percent === null && !voiceHintRef.current) {
+        voiceHintRef.current = true;
+        pushToast('info', 'NEXUS can hear you better: select “Download better voice” in Settings.');
+      }
     } catch (err) {
       pushToast('error', errorText(err));
     }

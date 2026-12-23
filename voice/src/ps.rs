@@ -74,7 +74,7 @@ $s.Dispose();"
 }
 
 /// Finds human speech in recorded audio (Silero) and writes it down (OpenAI Whisper). The models are
-/// installed by scripts/setup-voice.ps1.
+/// downloaded by `setup`.
 const SPEECH_CODE: &str = r#"
 Add-Type -TypeDefinition @'
 using System; using System.Collections.Generic; using System.IO; using System.Runtime.InteropServices;

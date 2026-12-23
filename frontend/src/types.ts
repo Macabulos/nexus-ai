@@ -159,6 +159,13 @@ export interface VoiceView {
   speaking: boolean;
 }
 
+/** The optional better speech recognition. `percent` is set while it downloads. */
+export interface VoiceSetup {
+  installed: boolean;
+  percent: number | null;
+  error: string | null;
+}
+
 export interface EmergencyView {
   active: boolean;
   reason: string | null;

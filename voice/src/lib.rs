@@ -4,6 +4,7 @@
 
 mod commands;
 pub mod ps;
+mod setup;
 pub mod stt;
 pub mod tts;
 
@@ -12,7 +13,7 @@ pub use tts::Speaker;
 use nexus_core::{AgentEvent, EventBus};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 #[derive(Debug, thiserror::Error)]
 pub enum VoiceError {
@@ -24,12 +25,22 @@ pub enum VoiceError {
 
 type VResult<T> = Result<T, VoiceError>;
 
+/// The optional better speech recognition.
+#[derive(Debug, Clone, Default, serde::Serialize)]
+pub struct VoiceSetup {
+    pub installed: bool,
+    /// Set while it is downloading.
+    pub percent: Option<u8>,
+    pub error: Option<String>,
+}
+
 /// Coordinates listening and speaking and emits voice events.
 pub struct VoiceService {
     events: EventBus,
     speaker: Speaker,
     /// Holds the model that tells speech from other sounds.
     voice_dir: PathBuf,
+    setup: Mutex<VoiceSetup>,
     listening: AtomicBool,
     /// True while the microphone is really open.
     mic_open: Arc<AtomicBool>,
@@ -58,6 +69,7 @@ impl VoiceService {
             events,
             speaker: Speaker::new(on_change),
             voice_dir,
+            setup: Mutex::default(),
             listening: AtomicBool::new(false),
             mic_open,
             stop_listen: AtomicBool::new(false),
@@ -81,6 +93,27 @@ impl VoiceService {
 
     pub fn is_listening(&self) -> bool {
         self.listening.load(Ordering::SeqCst)
+    }
+
+    pub fn setup_status(&self) -> VoiceSetup {
+        let status = self.setup.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        VoiceSetup { installed: status.percent.is_none() && setup::is_installed(&self.voice_dir), ..status }
+    }
+
+    /// Download the better speech recognition. The work ends early when it is already running.
+    pub async fn install_models(&self) {
+        let update = |percent, error| {
+            *self.setup.lock().unwrap_or_else(|e| e.into_inner()) = VoiceSetup { installed: false, percent, error };
+        };
+        {
+            let mut status = self.setup.lock().unwrap_or_else(|e| e.into_inner());
+            if status.percent.is_some() {
+                return;
+            }
+            status.percent = Some(0);
+        }
+        let result = setup::install(&self.voice_dir, |percent| update(Some(percent), None)).await;
+        update(None, result.err().map(|e| e.to_string()));
     }
 
     /// Listen until `stop_listening`. The "listening" state is sent when the

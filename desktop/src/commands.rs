@@ -648,6 +648,21 @@ pub fn voice_status(state: State<'_, Arc<AppState>>) -> VoiceView {
 }
 
 #[tauri::command]
+pub fn voice_setup_status(state: State<'_, Arc<AppState>>) -> nexus_voice::VoiceSetup {
+    state.voice.setup_status()
+}
+
+/// Returns when the download is finished; the screen follows it with `voice_setup_status`.
+#[tauri::command]
+pub async fn install_voice(state: State<'_, Arc<AppState>>) -> Result<nexus_voice::VoiceSetup, String> {
+    let st = state.inner();
+    st.voice.install_models().await;
+    let status = st.voice.setup_status();
+    st.security.audit("user", "voice.install", None, if status.installed { "ok" } else { "error" }, status.error.as_deref());
+    Ok(status)
+}
+
+#[tauri::command]
 pub fn start_listening(state: State<'_, Arc<AppState>>) -> Result<bool, String> {
     let st = state.inner();
     if st.security.permission_mode(Permission::Voice) == PermissionMode::Denied {
