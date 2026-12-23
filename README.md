@@ -6,13 +6,7 @@
 <p align="center"><strong>Your Personal AI Computer Assistant</strong></p>
 
 <p align="center">
-  <a href="https://github.com/itsupportgoc-alt/nexus/releases/latest/download/NEXUS-AI_0.1.0_x64-setup.exe"><strong>⬇ Download NEXUS AI for Windows (x64 installer)</strong></a>
-</p>
-
-<p align="center">
-  <a href="https://github.com/itsupportgoc-alt/nexus/releases/latest/download/NEXUS-AI_0.1.0_amd64.AppImage"><strong>⬇ Download for Linux (AppImage)</strong></a>
-  &nbsp;·&nbsp;
-  <a href="https://github.com/itsupportgoc-alt/nexus/releases/latest/download/NEXUS-AI_0.1.0_amd64.deb"><strong>Linux .deb (Ubuntu / Debian)</strong></a>
+  <a href="https://github.com/Macabulos/nexus-ai/releases/latest/download/NEXUS-AI_0.1.0_x64-setup.exe"><strong>⬇ Download NEXUS AI free for Windows (x64 installer)</strong></a>
 </p>
 
 <p align="center">
