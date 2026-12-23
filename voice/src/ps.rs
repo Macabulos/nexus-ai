@@ -73,7 +73,8 @@ $s.Dispose();"
     )
 }
 
-/// Finds human speech in recorded audio with the Silero model, installed by scripts/setup-voice.ps1.
+/// Finds human speech in recorded audio (Silero) and writes it down (NVIDIA Parakeet). The models are
+/// installed by scripts/setup-voice.ps1.
 const SPEECH_CODE: &str = r#"
 Add-Type -TypeDefinition @'
 using System; using System.IO; using System.Runtime.InteropServices;
@@ -86,7 +87,45 @@ public static class Speech {
   [DllImport(D)] static extern void SherpaOnnxVoiceActivityDetectorAcceptWaveform(IntPtr v, float[] x, int n);
   [DllImport(D)] static extern int SherpaOnnxVoiceActivityDetectorDetected(IntPtr v);
   [DllImport(D)] static extern void SherpaOnnxVoiceActivityDetectorReset(IntPtr v);
-  static IntPtr vad;
+  [DllImport(D)] static extern IntPtr SherpaOnnxCreateOfflineRecognizer(IntPtr config);
+  [DllImport(D)] static extern IntPtr SherpaOnnxCreateOfflineStream(IntPtr r);
+  [DllImport(D)] static extern void SherpaOnnxAcceptWaveformOffline(IntPtr s, int rate, float[] x, int n);
+  [DllImport(D)] static extern void SherpaOnnxDecodeOfflineStream(IntPtr r, IntPtr s);
+  [DllImport(D)] static extern IntPtr SherpaOnnxGetOfflineStreamResult(IntPtr s);
+  [DllImport(D)] static extern void SherpaOnnxDestroyOfflineRecognizerResult(IntPtr r);
+  [DllImport(D)] static extern void SherpaOnnxDestroyOfflineStream(IntPtr s);
+  static IntPtr vad, words;
+  public static void LoadWords(string dir) {
+    // SherpaOnnxOfflineRecognizerConfig of sherpa-onnx 2.0.4 on x64: 640 bytes, only these fields are set.
+    var c = Marshal.AllocHGlobal(640);
+    Marshal.Copy(new byte[640], 0, c, 640);
+    Marshal.WriteInt32(c, 0, 16000);
+    Marshal.WriteInt32(c, 4, 80);
+    Marshal.WriteInt32(c, 112, 3); // threads
+    Action<int, string> set = (at, s) => Marshal.WriteIntPtr(c, at, Marshal.StringToHGlobalAnsi(s));
+    set(40, Path.Combine(dir, "parakeet.onnx"));
+    set(104, Path.Combine(dir, "tokens.txt"));
+    set(120, "cpu");
+    set(544, "greedy_search");
+    words = SherpaOnnxCreateOfflineRecognizer(c);
+    if (words == IntPtr.Zero) throw new Exception("Could not load the speech recognition model");
+  }
+  public static string Text(byte[] pcm, int rate) {
+    var x = new float[pcm.Length / 2];
+    for (int i = 0; i < x.Length; i++) x[i] = BitConverter.ToInt16(pcm, i * 2) / 32768f;
+    var s = SherpaOnnxCreateOfflineStream(words);
+    SherpaOnnxAcceptWaveformOffline(s, rate, x, x.Length);
+    SherpaOnnxDecodeOfflineStream(words, s);
+    var r = SherpaOnnxGetOfflineStreamResult(s);
+    var p = Marshal.ReadIntPtr(r); // UTF-8 text
+    int n = 0;
+    while (Marshal.ReadByte(p, n) != 0) n++;
+    var b = new byte[n];
+    Marshal.Copy(p, b, 0, n);
+    SherpaOnnxDestroyOfflineRecognizerResult(r);
+    SherpaOnnxDestroyOfflineStream(s);
+    return System.Text.Encoding.UTF8.GetString(b).Trim();
+  }
   public static void Load(string dir) {
     // By full path: Windows has its own, incompatible onnxruntime.dll in System32.
     foreach (var f in new[] { "onnxruntime.dll", D })
@@ -115,7 +154,8 @@ public static class Speech {
 
 /// PowerShell script for offline dictation. Prints "READY" once the microphone is
 /// open, then "TEXT:<phrase>" after every phrase, until `stop_file` appears.
-/// Sounds without a human voice are ignored when `voice_dir` holds the speech model.
+/// With the models in `voice_dir`, sounds without a human voice are ignored and Parakeet writes
+/// the words. Windows then only finds where a phrase starts and ends.
 pub fn recognize_script(stop_file: &str, voice_dir: &str) -> String {
     let stop = base64_text(stop_file);
     let voice = base64_text(voice_dir);
@@ -136,6 +176,8 @@ try {{
   if ($speechOnly) {{
     {speech}
     [Speech]::Load($voiceDir)
+    $words = Test-Path -LiteralPath (Join-Path $voiceDir 'parakeet.onnx')
+    if ($words) {{ [Speech]::LoadWords($voiceDir) }}
   }}
   $minimum = if ($speechOnly) {{ 0.05 }} else {{ 0.3 }}
   # The microphone must never stay open after NEXUS is gone.
@@ -144,6 +186,8 @@ try {{
   $r.LoadGrammar((New-Object System.Speech.Recognition.DictationGrammar))
   $r.SetInputToDefaultAudioDevice()
   Register-ObjectEvent $r SpeechRecognized -SourceIdentifier nexus_text
+  # Phrases that Windows itself does not understand.
+  if ($words) {{ Register-ObjectEvent $r SpeechRecognitionRejected -SourceIdentifier nexus_rejected }}
   Register-ObjectEvent $r RecognizeCompleted -SourceIdentifier nexus_done
   $r.RecognizeAsync([System.Speech.Recognition.RecognizeMode]::Multiple)
   [Console]::Out.WriteLine('READY')
@@ -152,7 +196,7 @@ try {{
   $heard = $false
   while ($true) {{
     $done = [bool](Get-Event -SourceIdentifier nexus_done -ErrorAction SilentlyContinue)
-    foreach ($e in @(Get-Event -SourceIdentifier nexus_text -ErrorAction SilentlyContinue)) {{
+    foreach ($e in @(Get-Event | Where-Object {{ $_.SourceIdentifier -in 'nexus_text', 'nexus_rejected' }})) {{
       Remove-Event -EventIdentifier $e.EventIdentifier
       $result = $e.SourceEventArgs.Result
       $heard = $true
@@ -161,6 +205,13 @@ try {{
         $result.Audio.WriteToAudioStream($pcm)
         # Even a short "Stop" has 0.35 s of speech; music, fans and knocks have none.
         if ([Speech]::Seconds($pcm.ToArray(), $result.Audio.Format.SamplesPerSecond) -lt 0.2) {{ continue }}
+        if ($words) {{
+          $text = [Speech]::Text($pcm.ToArray(), $result.Audio.Format.SamplesPerSecond)
+          # The model does not know the name of the app.
+          $text = $text -replace '\bnote+\s?pad\b', 'Notepad'
+          if ($text) {{ [Console]::Out.WriteLine('TEXT:' + $text) }}
+          continue
+        }}
       }}
       # Without the speech model, noise is only recognizable by a low confidence. Accents score low too.
       if ($result.Confidence -ge $minimum) {{ [Console]::Out.WriteLine('TEXT:' + $result.Text) }}

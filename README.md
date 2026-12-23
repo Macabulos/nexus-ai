@@ -81,13 +81,16 @@ For free-form requests, open **Settings → AI engine**, pick a preset (for exam
 LM Studio on your own machine, or OpenAI/Groq with a key), save, and use **Test connection**.
 The task engine, safety gates and tools are identical in both modes.
 
-### Microphone: speech only
+### Microphone: better speech recognition
 
-NEXUS can ignore music, fans, knocks and other sounds without a human voice. It accepts every
-person, so speech from a TV still counts. Install the model once:
+With these offline models NEXUS understands accented English much better than Windows does, and it
+ignores music, fans, knocks and other sounds without a human voice. It accepts every person, so
+speech from a TV still counts. English only. Uses NVIDIA's
+[Parakeet TDT-CTC 110M](https://huggingface.co/nvidia/parakeet-tdt_ctc-110m) (CC BY 4.0, converted to
+ONNX by sherpa-onnx). Install the models once:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts\setup-voice.ps1   # about 10 MB, Windows only
+powershell -ExecutionPolicy Bypass -File scripts\setup-voice.ps1   # about 115 MB, Windows only
 ```
 
 ### Small local Qwen model
