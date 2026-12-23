@@ -228,6 +228,20 @@ static RE_SPLIT: LazyLock<Regex> = LazyLock::new(|| {
 static RE_VERB_SPLIT: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)(?:,\s+(?:and\s+)?(?:please\s+)?|\s+and\s+(?:please\s+)?)(open|launch|start|run|go|visit|navigate|browse|search|google|look\s+up|type|enter|click|double|press|scroll|focus|switch|close|quit|exit|minimize|maximize|restore|take|capture|read|show|write|create|make|delete|remove|copy|wait|list|remember|find|locate|save|tell|summarize|give)\b").unwrap()
 });
+/// "Message John in email saying …", "Send an email to a@b.com about … saying …".
+static RE_EMAIL: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(concat!(
+        r"(?is)^(?:nexus[,\s]+)?(?:(?:please|can\s+you|could\s+you|i\s+(?:want|need)(?:\s+you)?\s+to)\s+)*",
+        r"(?:(?:send|write|compose|draft|type|make|create)\s+(?:an?\s+|the\s+)?(?:new\s+)?(?:e-?mail|gmail)(?:\s+message)?(?:\s+to\s+(?P<a>.+?))?",
+        r"|(?:message|write(?:\s+to)?|send\s+a\s+message\s+to)\s+(?P<b>.+?)\s+(?:in|on|by|via|through|using|with)\s+(?:my\s+|an?\s+)?(?:e-?mail|gmail)",
+        r"|e-?mail\s+(?:to\s+)?(?P<c>.+?))",
+        r"(?:\s+(?:in|on|with|using)\s+(?:my\s+)?gmail)?(?:\s+about\s+(?P<subject>.+?))?",
+        r"(?:(?:[\s,.:]+(?:and\s+|then\s+)*(?:saying|says?|that\s+says|tell(?:ing)?\s+(?:him|her|them)|with\s+the\s+message)(?:\s+that)?[\s,:]+|\s+that\s+|[,:]\s+)(?P<body>.+)|[\s.!?]*)$",
+    ))
+    .unwrap()
+});
+static RE_EMAIL_ADDRESS: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^[a-z0-9._%+-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}$").unwrap());
 static RE_LEAD_AND: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)^(?:and|then)\s+").unwrap());
 static RE_READ_PAGE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)^(?:read|extract|summarize|show)\s+(?:me\s+)?(?:the\s+|this\s+)?(?:page|webpage|web\s+page|website|site|article)(?:\s+(?:text|content|title))?$").unwrap()
@@ -847,6 +861,44 @@ fn clause_to_step(raw: &str) -> Option<PlanStep> {
     None
 }
 
+/// Opens a filled-in Gmail message in the default browser. NEXUS never sends it: speech is often
+/// misheard, so the user checks it and presses Send.
+fn plan_email(text: &str) -> Option<TaskPlan> {
+    let c = RE_EMAIL.captures(text)?;
+    let part = |name: &str| c.name(name).map_or("", |m| m.as_str().trim());
+    let person = [part("a"), part("b"), part("c")].concat();
+    // Spoken addresses arrive as "john at gmail dot com".
+    let address: String = format!(" {} ", person.to_lowercase())
+        .replace(" at ", "@")
+        .replace(" dot ", ".")
+        .split_whitespace()
+        .collect();
+    let known = RE_EMAIL_ADDRESS.is_match(&address);
+    let body = capitalize(&strip_quotes(part("body")));
+
+    // shortcut: the whole message is in the link, and Windows accepts about 2,000 characters.
+    let mut url = url::Url::parse("https://mail.google.com/mail/?view=cm&fs=1").ok()?;
+    for (key, value) in [("to", if known { &address } else { "" }), ("su", &capitalize(part("subject"))), ("body", &body)] {
+        if !value.is_empty() {
+            url.query_pairs_mut().append_pair(key, value);
+        }
+    }
+    let mut notes = vec!["Check the message in Gmail, then press Send yourself.".to_string()];
+    if !known {
+        notes.push("Choose the person in the \"To\" box.".to_string());
+    }
+    if body.is_empty() {
+        notes.push("Click the message box, then say \"type\" and your message.".to_string());
+    }
+    Some(TaskPlan {
+        goal: truncate_chars(text, 90),
+        steps: vec![PlanStep::new("open_url", json!({"url": url.as_str()}), "Write the email in Gmail")],
+        source: PlanSource::Offline,
+        reply: None,
+        notes,
+    })
+}
+
 /// Built-in planner: turns direct commands into steps without any AI model.
 /// Returns `None` when no step can be recognized (the caller then answers
 /// with [`offline_reply`]).
@@ -854,6 +906,10 @@ pub fn plan_offline(instruction: &str) -> Option<TaskPlan> {
     let text = instruction.trim();
     if text.is_empty() {
         return None;
+    }
+    // Before splitting: the message itself may contain "and", "then" or several sentences.
+    if let Some(plan) = plan_email(text) {
+        return Some(plan);
     }
     let mut steps = Vec::new();
     let mut notes = Vec::new();
@@ -915,7 +971,7 @@ pub fn offline_reply(instruction: &str) -> String {
         return "No AI model is connected right now, so I use my built-in offline planner. The offline planner runs direct commands such as \"Open Notepad and type Hello\", \"Take a screenshot\" and \"Search the web for Rust\". For free-form questions, summaries and harder multi-step tasks, open Settings > AI Engine and connect a local model (LM Studio, llama.cpp, Ollama) or a remote provider. Everything stays on this PC unless you choose a remote provider.".to_string();
     }
     if lower.contains("help") || lower.contains("what can you do") || lower.contains("command") || lower.contains("example") {
-        return "Here are things you can say:\n- Open Notepad and type Hello world\n- Take a screenshot\n- Read the screen\n- Search the web for Rust tutorials\n- Go to example.com and read the page\n- Create a folder called Projects on my desktop\n- Write a file called plan.txt with content Buy milk\n- Copy hello to the clipboard\n- Remember that I prefer short answers\n- List open windows\nConnect an AI model in Settings > AI Engine for open questions and summaries.".to_string();
+        return "Here are things you can say:\n- Open Notepad and type Hello world\n- Take a screenshot\n- Read the screen\n- Search the web for Rust tutorials\n- Go to example.com and read the page\n- Create a folder called Projects on my desktop\n- Write a file called plan.txt with content Buy milk\n- Copy hello to the clipboard\n- Remember that I prefer short answers\n- List open windows\n- Message John in email saying I will be late\nConnect an AI model in Settings > AI Engine for open questions and summaries.".to_string();
     }
     if lower.starts_with("thank") {
         return "You are welcome.".to_string();

@@ -17,5 +17,6 @@ async-trait.workspace = true
 chrono.workspace = true
 uuid.workspace = true
 regex.workspace = true
+url.workspace = true
 png.workspace = true
 base64.workspace = true

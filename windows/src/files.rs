@@ -199,12 +199,13 @@ pub fn open_folder(path: &Path) -> WinResult<()> {
 /// Open a URL, file or folder with the default Windows handler.
 #[cfg(windows)]
 pub fn open_with_default(target: &str) -> WinResult<()> {
-    let explorer = std::env::var_os("WINDIR")
+    // Not explorer.exe: it does not open links that contain "?" and "&".
+    let rundll32 = std::env::var_os("WINDIR")
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from(r"C:\Windows"))
-        .join("explorer.exe");
-    std::process::Command::new(if explorer.is_file() { explorer } else { PathBuf::from("explorer.exe") })
-        .arg(target)
+        .join(r"System32\rundll32.exe");
+    std::process::Command::new(rundll32)
+        .args(["url.dll,FileProtocolHandler", target])
         .spawn()?;
     Ok(())
 }

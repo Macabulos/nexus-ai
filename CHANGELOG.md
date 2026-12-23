@@ -7,6 +7,8 @@ All notable changes to NEXUS are recorded here. The format follows
 
 ### Added
 
+- Email by voice or text: "message John in email saying …" opens a filled-in Gmail message in the
+  default browser. NEXUS never sends it.
 - Offline Whisper speech recognition for the microphone, which also ignores sounds without a human
   voice (`scripts/setup-voice.ps1`). Near misses such as "open wave" become the closest known command.
 - Small local Qwen3 0.6B model that NEXUS starts itself (`scripts/setup-qwen.ps1`): it answers
@@ -16,6 +18,7 @@ All notable changes to NEXUS are recorded here. The format follows
 
 ### Fixed
 
+- Links that contain `?` and `&` now open in the default browser.
 - A stop just before a step begins is now reported as "Stopped." instead of "The task did not complete."
 - Voice is hands-free: click the microphone once and every phrase is recognized until you click it
   again. Before, releasing the button discarded what was said. "Listening" now appears only when the

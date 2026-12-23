@@ -461,3 +461,26 @@ fn parses_json_with_braces_inside_strings() {
     let plan = parse_plan_json(text, &reg, "x").unwrap();
     assert_eq!(plan.reply.as_deref(), Some("Use {curly} braces carefully."));
 }
+
+#[test]
+fn emails_open_as_a_filled_in_gmail_message() {
+    let gmail = "https://mail.google.com/mail/?view=cm&fs=1";
+    for (said, query) in [
+        ("I want you to message this person in email", ""),
+        ("Write an email.", ""),
+        ("Message John in email saying I will be late and then open the door. Thanks!", "&body=I+will+be+late+and+then+open+the+door.+Thanks%21"),
+        ("Email john dot smith at gmail dot com, saying hello & welcome", "&to=john.smith%40gmail.com&body=Hello+%26+welcome"),
+        ("Please send an email to Ana@Example.com about the meeting saying see you at 5", "&to=ana%40example.com&su=The+meeting&body=See+you+at+5"),
+        ("message ana@example.com in gmail and tell her that I am home", "&to=ana%40example.com&body=I+am+home"),
+        ("Email John, I am sick today", "&body=I+am+sick+today"),
+    ] {
+        let plan = plan_offline(said).unwrap_or_else(|| panic!("no plan: {said}"));
+        assert_eq!(plan.steps.len(), 1, "{said}");
+        assert_eq!(plan.steps[0].tool, "open_url", "{said}");
+        assert_eq!(plan.steps[0].args["url"], format!("{gmail}{query}"), "{said}");
+    }
+    for other in ["Open Notepad and type email John", "How do I send an email to John?", "Create an email folder on my desktop"] {
+        let steps = plan_offline(other).map(|p| p.steps).unwrap_or_default();
+        assert!(steps.iter().all(|s| s.tool != "open_url"), "{other}");
+    }
+}

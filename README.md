@@ -74,6 +74,8 @@ Offline examples that work with the built-in planner right after installing:
 - `Download https://example.com/file.pdf to my desktop`
 - `Go to example.com and read the page`, `Search the web for Rust tutorials`
 - `Remember that I prefer short answers`, `What do you remember?`
+- `Message ana@example.com in email saying I will be late` — opens the filled-in message in Gmail in
+  your default browser; you press Send
 - `Wait 5 seconds`, `What is my system info?`, `Copy hello to the clipboard`
 - `Help` — lists example commands
 
