@@ -237,6 +237,22 @@ impl AppState {
         });
     }
 
+    /// Stop the running task, or close an approval dialog that is still open.
+    pub fn cancel_task(&self) -> bool {
+        let cancelled = self.engine.cancel_current();
+        if cancelled {
+            self.security.audit("user", "task.cancel_requested", None, "ok", None);
+            self.voice.stop_speaking();
+            self.events.emit(AgentEvent::Status {
+                phase: "cancelling".to_string(),
+                message: "Stopping the current task…".to_string(),
+            });
+        } else {
+            self.approvals.cancel_all();
+        }
+        cancelled
+    }
+
     /// Forward every engine event to the web view on the `nexus://event` channel.
     pub fn spawn_event_forwarder(self: &Arc<Self>, app: AppHandle) {
         let mut rx = self.events.subscribe();

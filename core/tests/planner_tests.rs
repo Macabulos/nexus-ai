@@ -484,3 +484,11 @@ fn emails_open_as_a_filled_in_gmail_message() {
         assert!(steps.iter().all(|s| s.tool != "open_url"), "{other}");
     }
 }
+
+#[test]
+fn the_system_info_question_from_the_readme_works() {
+    for said in ["What is my system info?", "what's my system information", "show system info", "System info"] {
+        let plan = plan_offline(said).unwrap_or_else(|| panic!("no plan: {said}"));
+        assert_eq!(plan.steps[0].tool, "system_info", "{said}");
+    }
+}

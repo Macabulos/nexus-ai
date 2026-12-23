@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { api, errorText, listenEvents } from './api';
+import { api, errorText, listenBar, listenEvents } from './api';
 import type {
   ActivityState,
   AgentEvent,
@@ -28,6 +28,7 @@ import type {
 } from './types';
 import { Icon, NexusMark, type IconName } from './icons';
 import TitleBar from './components/TitleBar';
+import BarView from './components/BarView';
 import BootScreen from './components/BootScreen';
 import ChatView from './components/ChatView';
 import ActivityPanel from './components/ActivityPanel';
@@ -63,12 +64,17 @@ const NAV: { id: ViewId; label: string; icon: IconName }[] = [
 
 let toastSeq = 0;
 
+/** Heights of the small bar; an approval question needs more room. */
+const BAR_HEIGHT = 118;
+const BAR_HEIGHT_APPROVAL = 470;
+
 export default function App() {
   const [boot, setBoot] = useState<Bootstrap | null>(null);
   const [bootError, setBootError] = useState<string | null>(null);
   const [bootDone, setBootDone] = useState(false);
   const [showBoot, setShowBoot] = useState(true);
 
+  const [bar, setBar] = useState(false);
   const [view, setView] = useState<ViewId>('chat');
   const [conversationId, setConversationId] = useState<string | null>(null);
   const [conversations, setConversations] = useState<ConversationRecord[]>([]);
@@ -99,6 +105,8 @@ export default function App() {
 
   const conversationIdRef = useRef<string | null>(null);
   const busyRef = useRef(false);
+  /** An instruction that replaces the running task as soon as it has stopped. */
+  const nextRef = useRef<string | null>(null);
   const emergencyRef = useRef<EmergencyView>({ active: false, reason: null });
   const approvalRef = useRef<ApprovalRequest | null>(null);
   const sendRef = useRef<((text: string) => Promise<void>) | null>(null);
@@ -279,7 +287,12 @@ export default function App() {
       const text = raw.trim();
       if (!text) return;
       if (busyRef.current) {
-        pushToast('info', 'NEXUS is still working on the previous request.');
+        if (approvalRef.current) {
+          pushToast('info', 'Please answer the question first.');
+          return;
+        }
+        nextRef.current = text;
+        void api.cancelTask().catch((err) => pushToast('error', errorText(err)));
         return;
       }
       if (emergencyRef.current.active) {
@@ -338,6 +351,9 @@ export default function App() {
           .then(setVoice)
           .catch(() => undefined);
         void refreshSide();
+        const next = nextRef.current;
+        nextRef.current = null;
+        if (next) void sendRef.current?.(next);
       }
     },
     [pushToast, refreshSide],
@@ -366,6 +382,7 @@ export default function App() {
   );
 
   const triggerStop = useCallback(async () => {
+    nextRef.current = null;
     try {
       const result = await api.emergencyStop();
       approvalRef.current = null;
@@ -388,12 +405,37 @@ export default function App() {
   }, [pushToast]);
 
   const cancelTask = useCallback(async () => {
+    nextRef.current = null;
     try {
       await api.cancelTask();
     } catch (err) {
       pushToast('error', errorText(err));
     }
   }, [pushToast]);
+
+  // ---- Small bar ------------------------------------------------------------
+
+  const openBar = useCallback(() => {
+    setBar(true);
+    void api
+      .windowBar(approvalRef.current ? BAR_HEIGHT_APPROVAL : BAR_HEIGHT, true)
+      .catch((err) => pushToast('error', errorText(err)));
+  }, [pushToast]);
+
+  const closeBar = useCallback(() => {
+    setBar(false);
+    void api.windowBar(null, true).catch((err) => pushToast('error', errorText(err)));
+  }, [pushToast]);
+
+  const approvalOpen = approval !== null;
+  useEffect(() => {
+    if (bar) void api.windowBar(approvalOpen ? BAR_HEIGHT_APPROVAL : BAR_HEIGHT, false).catch(() => undefined);
+  }, [bar, approvalOpen]);
+
+  useEffect(() => {
+    const listening = listenBar(openBar);
+    return () => void listening.then((stop) => stop()).catch(() => undefined);
+  }, [openBar]);
 
   const startListening = useCallback(async () => {
     if (emergencyRef.current.active) return;
@@ -532,8 +574,10 @@ export default function App() {
           break;
         case 'transcript':
           if (ev.final && ev.text.trim()) {
-            if (busyRef.current || emergencyRef.current.active) {
-              pushToast('info', 'NEXUS is busy. The voice command was not sent.');
+            if (approvalRef.current || emergencyRef.current.active) {
+              pushToast('info', 'NEXUS is waiting for a click. The voice command was not sent.');
+            } else if (busyRef.current && /^(stop|cancel|never ?mind)[.!]*$/i.test(ev.text.trim())) {
+              void cancelTask();
             } else {
               pushToast('info', `Heard: “${ev.text.trim()}”`);
               void sendRef.current?.(ev.text);
@@ -592,7 +636,7 @@ export default function App() {
       disposed = true;
       if (unlisten) unlisten();
     };
-  }, [pushToast]);
+  }, [cancelTask, pushToast]);
 
   // Sync side data when a view opens.
   useEffect(() => {
@@ -659,9 +703,36 @@ export default function App() {
 
   const phaseMessage = phase.message || 'Ready';
 
+  if (bar) {
+    const lastReply = messages.filter((m) => m.role === 'assistant').pop()?.content;
+    const status =
+      (emergency.active && 'Emergency stop is active. Press Resume to continue.') ||
+      toasts[toasts.length - 1]?.message ||
+      (busy && phaseMessage) ||
+      lastReply ||
+      (voice.listening ? 'Listening… just speak.' : 'Esc twice stops NEXUS. Every sensitive step still asks first.');
+    return (
+      <div className="app">
+        <BarView
+          busy={busy}
+          status={status}
+          voice={voice}
+          emergency={emergency}
+          onSend={(text) => void handleSend(text)}
+          onStop={() => void cancelTask()}
+          onResume={() => void resume()}
+          onStartListening={() => void startListening()}
+          onStopListening={stopListening}
+          onExpand={closeBar}
+        />
+        {approval && <ApprovalModal request={approval} onRespond={(d) => void respondApproval(d)} />}
+      </div>
+    );
+  }
+
   return (
     <div className="app">
-      <TitleBar version={boot?.app_version ?? '0.1.0'} phase={{ phase: phase.phase, message: phaseMessage }} busy={busy} voice={voice} />
+      <TitleBar version={boot?.app_version ?? '0.1.0'} phase={{ phase: phase.phase, message: phaseMessage }} busy={busy} voice={voice} onBar={openBar} />
 
       <div className="shell">
         <nav className="rail" aria-label="Main sections">

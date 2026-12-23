@@ -7,6 +7,8 @@ All notable changes to NEXUS are recorded here. The format follows
 
 ### Added
 
+- Small bar above the other apps (Ctrl+Shift+Space): type or speak while you work in another app. A new
+  instruction replaces the running task, and Esc twice within a second (or saying "stop") stops it.
 - Email by voice or text: "message John in email saying …" opens a filled-in Gmail message in the
   default browser. NEXUS never sends it.
 - Offline Whisper speech recognition for the microphone, which also ignores sounds without a human
@@ -18,6 +20,7 @@ All notable changes to NEXUS are recorded here. The format follows
 
 ### Fixed
 
+- "What is my system info?" is understood without an AI model.
 - Links that contain `?` and `&` now open in the default browser.
 - A stop just before a step begins is now reported as "Stopped." instead of "The task did not complete."
 - Voice is hands-free: click the microphone once and every phrase is recognized until you click it

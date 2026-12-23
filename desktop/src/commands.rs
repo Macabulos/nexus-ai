@@ -14,8 +14,8 @@ use nexus_database::{
 };
 use nexus_security::{Permission, PermissionMode, SecurityManager};
 use serde::{Deserialize, Serialize};
-use std::sync::Arc;
-use tauri::State;
+use std::sync::{Arc, Mutex};
+use tauri::{LogicalSize, PhysicalPosition, PhysicalSize, State};
 use uuid::Uuid;
 
 // ---------------------------------------------------------------------------
@@ -313,6 +313,7 @@ pub async fn send_message(
         "ok",
         Some(&nexus_core::truncate_chars(&text, 160)),
     );
+    leave_keyboard_to_other_app();
     let result = st.engine.run_turn(&cid, &text, None).await;
     if !result.reply.trim().is_empty() {
         st.speak_reply(&result.reply);
@@ -331,20 +332,7 @@ pub async fn send_message(
 
 #[tauri::command]
 pub fn cancel_task(state: State<'_, Arc<AppState>>) -> bool {
-    let st = state.inner();
-    let cancelled = st.engine.cancel_current();
-    if cancelled {
-        st.security.audit("user", "task.cancel_requested", None, "ok", None);
-        st.voice.stop_speaking();
-        st.events.emit(nexus_core::AgentEvent::Status {
-            phase: "cancelling".to_string(),
-            message: "Stopping the current task…".to_string(),
-        });
-    } else {
-        // Nothing is executing, but an approval dialog may still be open.
-        st.approvals.cancel_all();
-    }
-    cancelled
+    state.cancel_task()
 }
 
 #[tauri::command]
@@ -375,6 +363,7 @@ pub fn respond_approval(state: State<'_, Arc<AppState>>, id: String, decision: A
     if matches!(decision, ApprovalDecision::Timeout) {
         return false;
     }
+    leave_keyboard_to_other_app();
     let answered = st.approvals.respond(&id, decision);
     if answered {
         st.security.audit("user", "approval.responded", Some(&id), decision.as_str(), None);
@@ -824,6 +813,68 @@ pub fn window_toggle_maximize(window: tauri::WebviewWindow) -> Result<bool, Stri
 #[tauri::command]
 pub fn window_close(window: tauri::WebviewWindow) -> Result<(), String> {
     window.close().map_err(|e| e.to_string())
+}
+
+/// Position, size and maximized state of the normal window while it is the bar.
+static BEFORE_BAR: Mutex<Option<(PhysicalPosition<i32>, PhysicalSize<u32>, bool)>> = Mutex::new(None);
+
+/// Shrink the window to a bar that stays above the other apps (`height` in logical pixels), or
+/// bring the normal window back.
+#[tauri::command]
+pub fn window_bar(window: tauri::WebviewWindow, height: Option<f64>, focus: bool) -> Result<(), String> {
+    resize_to_bar(&window, height).map_err(|e| e.to_string())?;
+    if focus {
+        window.set_focus().map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+fn resize_to_bar(window: &tauri::WebviewWindow, height: Option<f64>) -> tauri::Result<()> {
+    window.unminimize()?;
+    let mut before = BEFORE_BAR.lock().unwrap_or_else(|e| e.into_inner());
+    let Some(height) = height else {
+        if let Some((position, size, maximized)) = before.take() {
+            window.set_always_on_top(false)?;
+            window.set_size(size)?;
+            window.set_position(position)?;
+            window.set_min_size(Some(LogicalSize::new(1040.0, 680.0)))?;
+            if maximized {
+                window.maximize()?;
+            }
+        }
+        return Ok(());
+    };
+    let Some(monitor) = window.current_monitor()? else { return Ok(()) };
+    let area = monitor.work_area();
+    let size: PhysicalSize<u32> = LogicalSize::new(680.0, height).to_physical(monitor.scale_factor());
+    let position = if before.is_none() {
+        let maximized = window.is_maximized()?;
+        if maximized {
+            window.unmaximize()?;
+        }
+        *before = Some((window.outer_position()?, window.inner_size()?, maximized));
+        window.set_min_size(None::<LogicalSize<f64>>)?;
+        window.set_always_on_top(true)?;
+        PhysicalPosition::new(
+            area.position.x + (area.size.width as i32 - size.width as i32) / 2,
+            area.position.y + area.size.height as i32 - size.height as i32 - 16,
+        )
+    } else {
+        // Grow and shrink upwards from where the user put the bar.
+        let now = window.outer_position()?;
+        let bottom = now.y + window.inner_size()?.height as i32;
+        PhysicalPosition::new(now.x, (bottom - size.height as i32).max(area.position.y))
+    };
+    window.set_size(size)?;
+    window.set_position(position)
+}
+
+/// In bar mode the user works in another app: it gets the keyboard back before NEXUS acts.
+fn leave_keyboard_to_other_app() {
+    #[cfg(windows)]
+    if BEFORE_BAR.lock().unwrap_or_else(|e| e.into_inner()).is_some() {
+        crate::hotkey::focus_other_app();
+    }
 }
 
 #[tauri::command]

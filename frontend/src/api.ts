@@ -33,6 +33,11 @@ export function listenEvents(handler: (event: AgentEvent) => void): Promise<Unli
   return listen<AgentEvent>(EVENT_CHANNEL, (event) => handler(event.payload));
 }
 
+/** Ctrl+Shift+Space was pressed. */
+export function listenBar(handler: () => void): Promise<UnlistenFn> {
+  return listen('nexus://bar', handler);
+}
+
 export const api = {
   // Startup and chat
   bootstrap: () => invoke<Bootstrap>('app_bootstrap'),
@@ -94,6 +99,7 @@ export const api = {
   windowMinimize: () => invoke<void>('window_minimize'),
   windowToggleMaximize: () => invoke<boolean>('window_toggle_maximize'),
   windowClose: () => invoke<void>('window_close'),
+  windowBar: (height: number | null, focus: boolean) => invoke<void>('window_bar', { height, focus }),
   openDataFolder: () => invoke<void>('open_data_folder'),
 };
 

@@ -108,7 +108,7 @@ export default function ChatView(props: Props) {
 
   const submit = () => {
     const value = text.trim();
-    if (!value || busy || emergency.active) return;
+    if (!value || emergency.active) return;
     setText('');
     onSend(value);
   };
@@ -302,7 +302,7 @@ export default function ChatView(props: Props) {
                 emergency.active
                   ? 'Emergency stop is active. Press Resume to continue.'
                   : busy
-                    ? 'NEXUS is working… you can type your next instruction.'
+                    ? 'NEXUS is working… type what to do instead, or press Stop.'
                     : 'Tell NEXUS what to do…  Try “Read the page” or “Click the Save button”'
               }
               onChange={(e) => setText(e.target.value)}

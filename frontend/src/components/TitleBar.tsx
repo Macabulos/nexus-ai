@@ -7,9 +7,10 @@ interface Props {
   phase: { phase: string; message: string };
   busy: boolean;
   voice: VoiceView;
+  onBar: () => void;
 }
 
-export default function TitleBar({ version, phase, busy, voice }: Props) {
+export default function TitleBar({ version, phase, busy, voice, onBar }: Props) {
   return (
     <header className="titlebar" data-tauri-drag-region>
       <div className="titlebar-brand" data-tauri-drag-region>
@@ -44,6 +45,15 @@ export default function TitleBar({ version, phase, busy, voice }: Props) {
       </div>
 
       <div className="titlebar-controls">
+        <button
+          className="win-btn"
+          title="Small bar above your other apps (Ctrl+Shift+Space)"
+          aria-label="Switch to the small bar"
+          data-testid="open-bar"
+          onClick={onBar}
+        >
+          <Icon name="spark" size={14} />
+        </button>
         <button
           className="win-btn"
           title="Minimize"

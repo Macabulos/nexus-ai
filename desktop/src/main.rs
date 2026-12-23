@@ -88,6 +88,7 @@ fn main() {
             commands::window_minimize,
             commands::window_toggle_maximize,
             commands::window_close,
+            commands::window_bar,
             commands::open_data_folder,
             commands::get_policy,
         ])
@@ -96,9 +97,9 @@ fn main() {
 
     let handle = app.handle().clone();
     state.spawn_event_forwarder(handle.clone());
-    // Linux has no global hotkey yet; the STOP button still works.
+    // Linux has no global hotkeys yet; the buttons still work.
     #[cfg(windows)]
-    hotkey::spawn_emergency_hotkey(state.clone());
+    hotkey::spawn_hotkeys(state.clone(), handle.clone());
 
     app.run(move |app_handle, event| match event {
         // Close the NEXUS browser that NEXUS started before the process exits.

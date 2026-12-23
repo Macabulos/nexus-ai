@@ -306,7 +306,7 @@ static RE_LIST_PROCESSES: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)^(?:list|show)\s+(?:the\s+)?(?:running\s+)?(?:processes|programs)$|^what(?:'s| is)\s+running\??$").unwrap()
 });
 static RE_SYSINFO: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)^(?:system\s+info(?:rmation)?|show\s+system\s+info(?:rmation)?|system\s+details|what\s+time\s+is\s+it\??|what\s+is\s+the\s+time\??)$").unwrap()
+    Regex::new(r"(?i)^(?:(?:(?:show|what\s+is|what's)\s+)?(?:my\s+)?system\s+info(?:rmation)?|system\s+details|what\s+time\s+is\s+it\??|what\s+is\s+the\s+time\??)$").unwrap()
 });
 static RE_FOCUS: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)^(?:focus|switch\s+to|switch|activate|bring\s+up)\s+(?:the\s+)?(.+?)(?:\s+window)?$").unwrap()

@@ -277,6 +277,36 @@ try {
   await page.evaluate("window.__t.click('[data-testid=\"resume-button\"]')");
   await page.waitFor("!document.querySelector('[data-testid=\"emergency-banner\"]')", 8000, 'banner cleared');
   check('resume clears the emergency stop', !(await page.evaluate("!!document.querySelector('[data-testid=\"emergency-banner\"]')")));
+  // ---- Small bar and steering ----
+  const fullWidth = await page.evaluate('window.outerWidth');
+  await page.evaluate("window.__t.click('[data-testid=\"open-bar\"]')");
+  await page.waitFor("document.querySelector('[data-testid=\"bar-input\"]') && window.innerHeight < 200", 8000, 'small bar');
+  const sendBar = (text) =>
+    page.evaluate(`(async () => {
+      const input = document.querySelector('[data-testid="bar-input"]');
+      window.__t.set(input, ${JSON.stringify(text)});
+      await new Promise((r) => setTimeout(r, 60));
+      input.form.requestSubmit();
+    })()`);
+  await sendBar('Wait 60 seconds');
+  await page.waitFor("document.querySelector('[data-testid=\"approval-allow\"]') && window.innerHeight > 400", 15000, 'permission question in the bar');
+  const allow = await page.evaluate("(() => { const r = document.querySelector('[data-testid=\"approval-allow\"]').getBoundingClientRect(); return r.top >= 0 && r.bottom <= window.innerHeight; })()");
+  check('the bar grows so the permission buttons fit', allow);
+  await shot('bar-permission');
+  await page.evaluate("window.__t.click('[data-testid=\"approval-allow\"]')");
+  await page.waitFor("!!document.querySelector('[data-testid=\"bar-stop\"]')", 8000, 'bar shows Stop');
+  await sleep(600);
+  await shot('bar');
+  const steered = Date.now();
+  await sendBar('What is my system info?');
+  await page.waitFor("!!document.querySelector('[data-testid=\"approval-allow\"]')", 15000, 'permission for the new instruction');
+  await page.evaluate("window.__t.click('[data-testid=\"approval-allow\"]')");
+  await page.waitFor("!document.querySelector('[data-testid=\"bar-stop\"]') && /Windows/.test(window.__t.text('[data-testid=\"bar-status\"]'))", 25000, 'the new instruction');
+  check('a new instruction in the bar replaces the running task', Date.now() - steered < 25000, `${Date.now() - steered} ms`);
+  await page.evaluate("window.__t.click('[data-testid=\"bar-expand\"]')");
+  await page.waitFor(`document.querySelector('[data-testid="composer"]') && Math.abs(window.outerWidth - ${fullWidth}) < 4`, 8000, 'full window');
+  check('the full window comes back from the bar', true);
+
   check('composer works again after resume', await page.evaluate("!document.querySelector('[data-testid=\"composer\"]').disabled"));
 
   // ---- 7. History view ------------------------------------------------------
@@ -412,7 +442,7 @@ try {
   await shot('ui-failure').catch(() => {});
   try {
     await page.evaluate("!!window.__t || (window.__t = { toasts: () => Array.from(document.querySelectorAll('.toast-msg')).map(e => e.textContent) })");
-    note(`page state at failure: ${JSON.stringify(await page.evaluate("({ toasts: window.__t.toasts(), phase: document.querySelector('.titlebar-phase')?.textContent, modal: document.querySelector('.approval-title')?.textContent ?? null })"))}`);
+    note(`page state at failure: ${JSON.stringify(await page.evaluate("({ toasts: window.__t.toasts(), phase: document.querySelector('.titlebar-phase')?.textContent, bar: document.querySelector('.bar')?.innerText, modal: document.querySelector('.approval-title')?.textContent ?? null })"))}`);
   } catch {
     // ignore
   }

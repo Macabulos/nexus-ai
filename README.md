@@ -79,6 +79,9 @@ Offline examples that work with the built-in planner right after installing:
 - `Wait 5 seconds`, `What is my system info?`, `Copy hello to the clipboard`
 - `Help` — lists example commands
 
+Press **Ctrl+Shift+Space** for the small bar that stays above your other apps. Type or speak there, give
+a new instruction while NEXUS works to replace the running task, and press **Esc** twice to stop it.
+
 For free-form requests, open **Settings → AI engine**, pick a preset (for example Ollama or
 LM Studio on your own machine, or OpenAI/Groq with a key), save, and use **Test connection**.
 The task engine, safety gates and tools are identical in both modes.
