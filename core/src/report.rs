@@ -5,7 +5,7 @@ use crate::engine::{ExecutedStep, StepStatus};
 use crate::plan::{truncate_chars, TaskPlan};
 
 /// Build the plain-text report for a finished plan.
-pub fn build_report(plan: &TaskPlan, executed: &[ExecutedStep], notes: &[String]) -> String {
+pub fn build_report(plan: &TaskPlan, executed: &[ExecutedStep], notes: &[String], cancelled: bool) -> String {
     let ok = executed.iter().filter(|s| s.status == StepStatus::Completed).count();
     let total_done = executed.len();
     let failed = total_done - ok;
@@ -13,7 +13,6 @@ pub fn build_report(plan: &TaskPlan, executed: &[ExecutedStep], notes: &[String]
         .iter()
         .filter(|s| s.status == StepStatus::Completed && s.verified == Some(true))
         .count();
-    let cancelled = executed.iter().any(|s| s.status == StepStatus::Cancelled);
     let skipped = plan.steps.len().saturating_sub(total_done);
 
     let mut lines = Vec::new();

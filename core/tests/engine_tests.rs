@@ -658,6 +658,13 @@ async fn cancel_current_stops_a_running_step() {
     assert!(audit.iter().any(|a| a.action == "tool.execute" && a.outcome == "cancelled"));
 }
 
+#[test]
+fn a_stop_before_the_first_step_is_reported_as_stopped() {
+    let plan = nexus_core::plan::plan_offline("Take a screenshot").unwrap();
+    let report = nexus_core::report::build_report(&plan, &[], &[], true);
+    assert!(report.starts_with("Stopped."), "{report}");
+}
+
 // ---------------------------------------------------------------------------
 // Model-driven planning, fallback, recovery and summary
 // ---------------------------------------------------------------------------

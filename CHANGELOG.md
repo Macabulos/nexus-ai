@@ -16,6 +16,7 @@ All notable changes to NEXUS are recorded here. The format follows
 
 ### Fixed
 
+- A stop just before a step begins is now reported as "Stopped." instead of "The task did not complete."
 - Voice is hands-free: click the microphone once and every phrase is recognized until you click it
   again. Before, releasing the button discarded what was said. "Listening" now appears only when the
   microphone is open, NEXUS ignores its own spoken replies, and a silent microphone is reported.

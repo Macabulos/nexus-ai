@@ -409,13 +409,13 @@ impl TaskEngine {
         let executed = self.execute_plan(&task_id, &plan, &task_provider, &ctx).await;
 
         // ---- 4. Report -----------------------------------------------------
-        let draft = build_report(&plan, &executed, &notes);
+        let cancelled = executed.iter().any(|s| s.status == StepStatus::Cancelled) || ctx.cancel.is_cancelled();
+        let draft = build_report(&plan, &executed, &notes, cancelled);
         let steps_ok = executed.iter().filter(|s| s.status == StepStatus::Completed).count();
         let steps_failed = executed
             .iter()
             .filter(|s| matches!(s.status, StepStatus::Failed | StepStatus::Denied))
             .count();
-        let cancelled = executed.iter().any(|s| s.status == StepStatus::Cancelled) || ctx.cancel.is_cancelled();
         let all_verified = !executed.is_empty()
             && executed
                 .iter()
