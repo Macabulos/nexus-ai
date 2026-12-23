@@ -58,15 +58,6 @@ export default function SettingsView({
   const [savingVoice, setSavingVoice] = useState(false);
   const [testingVoice, setTestingVoice] = useState(false);
 
-  // Read from the app: learning ends in the background, when the microphone closes.
-  const [onlyMyVoice, setOnlyMyVoice] = useState(false);
-  useEffect(() => {
-    api
-      .voiceStatus()
-      .then((v) => setOnlyMyVoice(v.only_my_voice ?? false))
-      .catch(() => undefined);
-  }, [voice.listening]);
-
   const [closingBrowser, setClosingBrowser] = useState(false);
 
   useEffect(() => {
@@ -151,17 +142,6 @@ export default function SettingsView({
       notify('error', errorText(err));
     } finally {
       setSavingVoice(false);
-    }
-  };
-
-  const learnMyVoice = () => api.learnMyVoice().catch((err) => notify('error', errorText(err)));
-
-  const forgetMyVoice = async () => {
-    try {
-      setOnlyMyVoice((await api.forgetMyVoice()).only_my_voice ?? false);
-      notify('success', 'Your saved voice was deleted. NEXUS listens to everybody.');
-    } catch (err) {
-      notify('error', errorText(err));
     }
   };
 
@@ -388,32 +368,6 @@ export default function SettingsView({
           </div>
 
           <div className="voice-rows">
-            <div className="setting-row">
-              <div>
-                <strong>Only my voice: {onlyMyVoice ? 'on' : 'off'}</strong>
-                <span>
-                  Ignores other people and the TV. In a quiet room, click the button, wait for “Listening” and read this aloud at your normal
-                  speed until it says done: “Hello NEXUS, this is my voice. Please open notepad and take a screenshot. I use this computer every
-                  day for work and for fun. Search the web for the weather, read the page, and tell me what you found. Then close the window and
-                  wait for my next command.” Your voice is saved only on this PC.
-                </span>
-              </div>
-              {voice.listening ? (
-                <button className="btn secondary" onClick={() => api.stopListening().catch(() => undefined)}>
-                  <Icon name="mic" size={15} /> Listening… stop
-                </button>
-              ) : (
-                <button className="btn secondary" onClick={() => void learnMyVoice()} data-testid="learn-voice">
-                  <Icon name="mic" size={15} /> {onlyMyVoice ? 'Teach again' : 'Teach my voice'}
-                </button>
-              )}
-              {onlyMyVoice && !voice.listening && (
-                <button className="btn ghost" onClick={() => void forgetMyVoice()}>
-                  Forget
-                </button>
-              )}
-            </div>
-
             <div className="setting-row">
               <div>
                 <strong>Speak replies aloud</strong>

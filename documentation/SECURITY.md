@@ -22,7 +22,7 @@ Every tool declares exactly one `Permission`. Before a tool runs, the engine ask
 | `browser_control` | Control the browser | high | Open sites, search, read pages, links, click, fill forms, press keys, screenshots, close browser |
 | `notifications` | Show notifications | low | Windows notifications |
 | `memory_write` | Remember preferences | low | Save notes and recall preferences |
-| `voice` | Use the microphone and speakers | medium | Speech recognition while the microphone is switched on (off at every start), optional voice fingerprint (`voice/my-voice.txt`, deleted by "Forget" and "Wipe all"), spoken replies |
+| `voice` | Use the microphone and speakers | medium | Speech recognition while the microphone is switched on (off at every start), spoken replies |
 
 Each permission has one of three modes, stored in the `permissions` table and shown in
 **Security → Permissions**:

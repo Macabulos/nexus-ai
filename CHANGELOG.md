@@ -7,8 +7,7 @@ All notable changes to NEXUS are recorded here. The format follows
 
 ### Added
 
-- "Only my voice": NEXUS learns the user's voice and ignores phrases of other people
-  (`scripts/setup-voice.ps1`).
+- The microphone ignores sounds without a human voice (`scripts/setup-voice.ps1`).
 - Small local Qwen3 0.6B model that NEXUS starts itself (`scripts/setup-qwen.ps1`): it answers
   questions while the offline planner runs commands.
 - `browser_download` tool and the offline command "download <link> to my desktop".
